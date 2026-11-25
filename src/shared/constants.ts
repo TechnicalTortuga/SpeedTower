@@ -1,3 +1,12 @@
 /** Shared scene tuning values. More layer/chunk values join this file later. */
 export const CORE_RADIUS = 1.5;
 export const CORE_HEIGHT = 12;
+
+/** Nominal voxel edge length; Layer may adjust it slightly to fit a circumference. */
+export const BLOCK_SIZE = 0.5;
+
+/** Arc subdivisions per block, so wedge surfaces follow the ring instead of cutting corners. */
+export const ARC_SEGMENTS = 2;
+
+/** Small radial lift for custom squares so they do not fight with solid outer faces. */
+export const SURFACE_OFFSET = 0.01;

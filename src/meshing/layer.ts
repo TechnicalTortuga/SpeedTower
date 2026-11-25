@@ -1,0 +1,466 @@
+import * as THREE from 'three';
+import { ARC_SEGMENTS, BLOCK_SIZE, SURFACE_OFFSET } from '../shared/constants';
+import { BlockType, isSolidBlock } from '../world/block_types';
+
+export type BlockGrid = readonly (readonly BlockType[])[];
+
+/** One flat curved quad, used for placeholder custom objects for now. */
+export interface CurvedQuadSpec {
+  radius: number;
+  startAngle: number;
+  endAngle: number;
+  bottom: number;
+  top: number;
+  color: THREE.ColorRepresentation;
+}
+
+/** Everything a custom builder needs to place an object in its block cell. */
+export interface BlockCell {
+  column: number;
+  row: number;
+  type: BlockType;
+  radius: number;
+  innerRadius: number;
+  outerRadius: number;
+  startAngle: number;
+  endAngle: number;
+  bottom: number;
+  top: number;
+  color: THREE.ColorRepresentation;
+}
+
+/** Swap this per block type when a real model or billboard replaces the square. */
+export type CustomBlockBuilder = (cell: BlockCell) => CurvedQuadSpec[];
+
+export interface LayerStats {
+  solidBlocks: number;
+  customBlocks: number;
+  faces: number;
+  vertices: number;
+  triangles: number;
+}
+
+export interface LayerOptions {
+  circumference: number;
+  grid: BlockGrid;
+  blockSize?: number;
+  customBuilders?: ReadonlyMap<BlockType, CustomBlockBuilder>;
+  material?: THREE.Material;
+}
+
+interface OpenFaces {
+  left: boolean;
+  right: boolean;
+  bottom: boolean;
+  top: boolean;
+}
+
+const BLOCK_COLORS: Record<BlockType, number> = {
+  [BlockType.AIR]: 0x000000,
+  [BlockType.SOLID]: 0x9aa88f,
+  [BlockType.RAMP_UP_RIGHT]: 0xb3a77c,
+  [BlockType.RAMP_UP_LEFT]: 0xc0b184,
+  [BlockType.STAIRS_RIGHT]: 0xa9a2c3,
+  [BlockType.STAIRS_LEFT]: 0xb9b2d1,
+  [BlockType.ONE_WAY_PLATFORM]: 0x86b6c7,
+  [BlockType.HAZARD_SPIKE]: 0xd76a5a,
+  [BlockType.BOUNCE_PAD]: 0xe2c85b,
+  [BlockType.CRUMBLE_PLATFORM]: 0xa88d70,
+  [BlockType.VINES]: 0x6fa36c,
+  [BlockType.CHEST]: 0xc9873f,
+  [BlockType.PORTAL_START]: 0x6fc3df,
+  [BlockType.PORTAL_EXIT]: 0xd18be0,
+};
+
+const defaultCustomBuilder: CustomBlockBuilder = (cell) => [
+  {
+    radius: cell.outerRadius + SURFACE_OFFSET,
+    startAngle: cell.startAngle,
+    endAngle: cell.endAngle,
+    bottom: cell.bottom,
+    top: cell.top,
+    color: cell.color,
+  },
+];
+
+class GeometryBuilder {
+  private readonly positions: number[] = [];
+  private readonly normals: number[] = [];
+  private readonly uvs: number[] = [];
+  private readonly colors: number[] = [];
+  private readonly indices: number[] = [];
+
+  private readonly stats: LayerStats = {
+    solidBlocks: 0,
+    customBlocks: 0,
+    faces: 0,
+    vertices: 0,
+    triangles: 0,
+  };
+
+  noteSolidBlock(): void {
+    this.stats.solidBlocks += 1;
+  }
+
+  noteCustomBlock(): void {
+    this.stats.customBlocks += 1;
+  }
+
+  getStats(): LayerStats {
+    return { ...this.stats };
+  }
+
+  addWedge(cell: BlockCell, open: OpenFaces): void {
+    this.addCurvedSurface(
+      cell.outerRadius,
+      cell.startAngle,
+      cell.endAngle,
+      cell.bottom,
+      cell.top,
+      true,
+      cell.color
+    );
+    this.addCurvedSurface(
+      cell.innerRadius,
+      cell.startAngle,
+      cell.endAngle,
+      cell.bottom,
+      cell.top,
+      false,
+      cell.color
+    );
+
+    if (open.bottom) {
+      this.addHorizontalFace(cell.bottom, cell, false);
+    }
+    if (open.top) {
+      this.addHorizontalFace(cell.top, cell, true);
+    }
+    if (open.left) {
+      this.addSideFace(cell.startAngle, cell, false);
+    }
+    if (open.right) {
+      this.addSideFace(cell.endAngle, cell, true);
+    }
+  }
+
+  addCurvedQuad(spec: CurvedQuadSpec): void {
+    this.addCurvedSurface(
+      spec.radius,
+      spec.startAngle,
+      spec.endAngle,
+      spec.bottom,
+      spec.top,
+      true,
+      spec.color
+    );
+  }
+
+  toGeometry(): THREE.BufferGeometry {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    geometry.setIndex(this.indices);
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+
+  private point(radius: number, angle: number, y: number): THREE.Vector3 {
+    return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+  }
+
+  private radialNormal(angle: number, inward: boolean): THREE.Vector3 {
+    const sign = inward ? -1 : 1;
+    return new THREE.Vector3(Math.cos(angle) * sign, 0, Math.sin(angle) * sign);
+  }
+
+  private tangentNormal(angle: number, positive: boolean): THREE.Vector3 {
+    const sign = positive ? 1 : -1;
+    return new THREE.Vector3(-Math.sin(angle) * sign, 0, Math.cos(angle) * sign);
+  }
+
+  private addVertex(
+    position: THREE.Vector3,
+    normal: THREE.Vector3,
+    uv: readonly [number, number],
+    color: THREE.Color
+  ): number {
+    const index = this.positions.length / 3;
+    this.positions.push(position.x, position.y, position.z);
+    this.normals.push(normal.x, normal.y, normal.z);
+    this.uvs.push(uv[0], uv[1]);
+    this.colors.push(color.r, color.g, color.b);
+    this.stats.vertices += 1;
+    return index;
+  }
+
+  private addTriangle(a: number, b: number, c: number): void {
+    this.indices.push(a, b, c);
+    this.stats.triangles += 1;
+  }
+
+  private addCurvedSurface(
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    bottom: number,
+    top: number,
+    faceOutward: boolean,
+    colorValue: THREE.ColorRepresentation
+  ): void {
+    const vertexColor = new THREE.Color(colorValue);
+
+    for (let segment = 0; segment < ARC_SEGMENTS; segment += 1) {
+      const angle0 = startAngle + ((endAngle - startAngle) * segment) / ARC_SEGMENTS;
+      const angle1 = startAngle + ((endAngle - startAngle) * (segment + 1)) / ARC_SEGMENTS;
+      const u0 = segment / ARC_SEGMENTS;
+      const u1 = (segment + 1) / ARC_SEGMENTS;
+
+      const p00 = this.point(radius, angle0, bottom);
+      const p01 = this.point(radius, angle0, top);
+      const p10 = this.point(radius, angle1, bottom);
+      const p11 = this.point(radius, angle1, top);
+      const n0 = this.radialNormal(angle0, !faceOutward);
+      const n1 = this.radialNormal(angle1, !faceOutward);
+
+      let a: number;
+      let b: number;
+      let c: number;
+      let d: number;
+
+      if (faceOutward) {
+        a = this.addVertex(p00, n0, [u0, 0], vertexColor);
+        b = this.addVertex(p01, n0, [u0, 1], vertexColor);
+        c = this.addVertex(p11, n1, [u1, 1], vertexColor);
+        d = this.addVertex(p10, n1, [u1, 0], vertexColor);
+      } else {
+        a = this.addVertex(p00, n0, [u0, 0], vertexColor);
+        b = this.addVertex(p10, n1, [u1, 0], vertexColor);
+        c = this.addVertex(p11, n1, [u1, 1], vertexColor);
+        d = this.addVertex(p01, n0, [u0, 1], vertexColor);
+      }
+
+      this.addTriangle(a, b, c);
+      this.addTriangle(a, c, d);
+    }
+
+    this.stats.faces += 1;
+  }
+
+  private addHorizontalFace(y: number, cell: BlockCell, isTop: boolean): void {
+    const vertexColor = new THREE.Color(cell.color);
+    const normal = new THREE.Vector3(0, isTop ? 1 : -1, 0);
+    const i0 = this.point(cell.innerRadius, cell.startAngle, y);
+    const i1 = this.point(cell.innerRadius, cell.endAngle, y);
+    const o0 = this.point(cell.outerRadius, cell.startAngle, y);
+    const o1 = this.point(cell.outerRadius, cell.endAngle, y);
+
+    const [a, b, c, d] = isTop
+      ? [
+          this.addVertex(i0, normal, [0, 0], vertexColor),
+          this.addVertex(i1, normal, [1, 0], vertexColor),
+          this.addVertex(o1, normal, [1, 1], vertexColor),
+          this.addVertex(o0, normal, [0, 1], vertexColor),
+        ]
+      : [
+          this.addVertex(i0, normal, [0, 0], vertexColor),
+          this.addVertex(o0, normal, [0, 1], vertexColor),
+          this.addVertex(o1, normal, [1, 1], vertexColor),
+          this.addVertex(i1, normal, [1, 0], vertexColor),
+        ];
+
+    this.addTriangle(a, b, c);
+    this.addTriangle(a, c, d);
+    this.stats.faces += 1;
+  }
+
+  private addSideFace(angle: number, cell: BlockCell, isRight: boolean): void {
+    const vertexColor = new THREE.Color(cell.color);
+    const normal = this.tangentNormal(angle, isRight);
+    const innerBottom = this.point(cell.innerRadius, angle, cell.bottom);
+    const outerBottom = this.point(cell.outerRadius, angle, cell.bottom);
+    const outerTop = this.point(cell.outerRadius, angle, cell.top);
+    const innerTop = this.point(cell.innerRadius, angle, cell.top);
+
+    const [a, b, c, d] = isRight
+      ? [
+          this.addVertex(innerBottom, normal, [0, 0], vertexColor),
+          this.addVertex(outerBottom, normal, [1, 0], vertexColor),
+          this.addVertex(outerTop, normal, [1, 1], vertexColor),
+          this.addVertex(innerTop, normal, [0, 1], vertexColor),
+        ]
+      : [
+          this.addVertex(innerBottom, normal, [0, 0], vertexColor),
+          this.addVertex(innerTop, normal, [0, 1], vertexColor),
+          this.addVertex(outerTop, normal, [1, 1], vertexColor),
+          this.addVertex(outerBottom, normal, [1, 0], vertexColor),
+        ];
+
+    this.addTriangle(a, b, c);
+    this.addTriangle(a, c, d);
+    this.stats.faces += 1;
+  }
+}
+
+/** A cylindrical shell of blocks meshed into one geometry. */
+export class Layer {
+  readonly mesh: THREE.Mesh;
+  readonly columnCount: number;
+  readonly effectiveBlockSize: number;
+  readonly radius: number;
+  readonly innerRadius: number;
+  readonly outerRadius: number;
+  readonly angularWidth: number;
+
+  private grid: BlockGrid;
+  private stats: LayerStats;
+  private readonly customBuilders: ReadonlyMap<BlockType, CustomBlockBuilder>;
+  private readonly ownsMaterial: boolean;
+
+  constructor(options: LayerOptions) {
+    const circumference = options.circumference;
+    const requestedBlockSize = options.blockSize ?? BLOCK_SIZE;
+
+    if (!Number.isFinite(circumference) || circumference <= 0) {
+      throw new Error('Layer circumference must be a positive number.');
+    }
+    if (!Number.isFinite(requestedBlockSize) || requestedBlockSize <= 0) {
+      throw new Error('Layer blockSize must be a positive number.');
+    }
+
+    this.columnCount = Math.max(1, Math.round(circumference / requestedBlockSize));
+    this.effectiveBlockSize = circumference / this.columnCount;
+    this.radius = circumference / (2 * Math.PI);
+    this.innerRadius = this.radius - this.effectiveBlockSize / 2;
+    this.outerRadius = this.radius + this.effectiveBlockSize / 2;
+    this.angularWidth = (2 * Math.PI) / this.columnCount;
+
+    if (this.innerRadius <= 0) {
+      throw new Error('Layer circumference is too small for the requested block size.');
+    }
+
+    this.grid = options.grid;
+    this.validateGrid(this.grid);
+    this.customBuilders = options.customBuilders ?? new Map();
+
+    const material =
+      options.material ??
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.85,
+        metalness: 0,
+      });
+    this.ownsMaterial = options.material === undefined;
+
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    this.mesh.name = 'Layer';
+    this.stats = {
+      solidBlocks: 0,
+      customBlocks: 0,
+      faces: 0,
+      vertices: 0,
+      triangles: 0,
+    };
+    this.build();
+  }
+
+  /** Rebuilds the merged geometry from the current grid and returns the mesh. */
+  build(): THREE.Mesh {
+    const builder = new GeometryBuilder();
+
+    for (let row = 0; row < this.grid.length; row += 1) {
+      for (let column = 0; column < this.columnCount; column += 1) {
+        const type = this.blockAt(column, row);
+        if (type === undefined || type === BlockType.AIR) continue;
+
+        const cell = this.cellAt(column, row, type);
+
+        if (isSolidBlock(type)) {
+          builder.addWedge(cell, {
+            left: !this.isSolidNeighbor(column - 1, row),
+            right: !this.isSolidNeighbor(column + 1, row),
+            bottom: !this.isSolidNeighbor(column, row - 1),
+            top: !this.isSolidNeighbor(column, row + 1),
+          });
+          builder.noteSolidBlock();
+        } else {
+          const buildCustom = this.customBuilders.get(type) ?? defaultCustomBuilder;
+          for (const quad of buildCustom(cell)) {
+            builder.addCurvedQuad(quad);
+          }
+          builder.noteCustomBlock();
+        }
+      }
+    }
+
+    const geometry = builder.toGeometry();
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geometry;
+    this.stats = builder.getStats();
+    return this.mesh;
+  }
+
+  rebuild(): THREE.Mesh {
+    return this.build();
+  }
+
+  setGrid(grid: BlockGrid): void {
+    this.validateGrid(grid);
+    this.grid = grid;
+    this.rebuild();
+  }
+
+  getStats(): LayerStats {
+    return { ...this.stats };
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    if (this.ownsMaterial) {
+      const materials = Array.isArray(this.mesh.material) ? this.mesh.material : [this.mesh.material];
+      for (const material of materials) material.dispose();
+    }
+    this.mesh.removeFromParent();
+  }
+
+  private validateGrid(grid: BlockGrid): void {
+    for (let row = 0; row < grid.length; row += 1) {
+      const cells = grid[row];
+      if (!cells || cells.length !== this.columnCount) {
+        throw new Error(
+          `Layer grid row ${row} has ${cells?.length ?? 0} columns; expected ${this.columnCount}.`
+        );
+      }
+    }
+  }
+
+  private blockAt(column: number, row: number): BlockType | undefined {
+    const cells = this.grid[row];
+    if (!cells) return undefined;
+    const wrapped = ((column % this.columnCount) + this.columnCount) % this.columnCount;
+    return cells[wrapped];
+  }
+
+  private isSolidNeighbor(column: number, row: number): boolean {
+    const type = this.blockAt(column, row);
+    return type !== undefined && isSolidBlock(type);
+  }
+
+  private cellAt(column: number, row: number, type: BlockType): BlockCell {
+    return {
+      column,
+      row,
+      type,
+      radius: this.radius,
+      innerRadius: this.innerRadius,
+      outerRadius: this.outerRadius,
+      startAngle: column * this.angularWidth,
+      endAngle: (column + 1) * this.angularWidth,
+      bottom: row * this.effectiveBlockSize,
+      top: (row + 1) * this.effectiveBlockSize,
+      color: BLOCK_COLORS[type],
+    };
+  }
+}
