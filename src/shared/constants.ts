@@ -1,6 +1,7 @@
 /** Shared scene tuning values. More layer/chunk values join this file later. */
 export const CORE_RADIUS = 1.5;
 export const CORE_HEIGHT = 12;
+export const DEFAULT_SEED = 1337;
 
 /** Nominal voxel edge length; Layer may adjust it slightly to fit a circumference. */
 export const BLOCK_SIZE = 0.5;

@@ -11,23 +11,30 @@ export interface SceneHandle {
   dispose(): void;
 }
 
+export interface SceneOptions {
+  coreRadius?: number;
+  coreHeight?: number;
+}
+
 /**
  * Sets up the debug viewport: scene, camera, orbit controls and the core tube.
- * Later phases add layer meshes to the returned scene.
+ * Callers pass real core dimensions once generated geometry is available.
  */
-export function createScene(container: HTMLElement): SceneHandle {
+export function createScene(container: HTMLElement, options: SceneOptions = {}): SceneHandle {
+  const coreRadius = options.coreRadius ?? CORE_RADIUS;
+  const coreHeight = options.coreHeight ?? CORE_HEIGHT;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x151c20);
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
-  camera.position.set(6, CORE_HEIGHT * 0.65, 9);
+  camera.position.set(coreRadius * 4, coreHeight * 0.7, coreRadius * 10);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, CORE_HEIGHT / 2, 0);
+  controls.target.set(0, coreHeight / 2, 0);
   controls.enableDamping = true;
   controls.minDistance = 3;
   controls.maxDistance = 60;
@@ -35,22 +42,17 @@ export function createScene(container: HTMLElement): SceneHandle {
 
   scene.add(new THREE.HemisphereLight(0xcfe4d6, 0x243036, 1.6));
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
-  sun.position.set(6, 12, 8);
+  sun.position.set(coreRadius * 2, coreHeight * 0.75, coreRadius * 3);
   scene.add(sun);
 
-  const coreGeometry = new THREE.CylinderGeometry(
-    CORE_RADIUS,
-    CORE_RADIUS,
-    CORE_HEIGHT,
-    32
-  );
+  const coreGeometry = new THREE.CylinderGeometry(coreRadius, coreRadius, coreHeight, 32);
   const coreMaterial = new THREE.MeshStandardMaterial({
     color: 0x5d706a,
     roughness: 0.85,
     metalness: 0.05,
   });
   const core = new THREE.Mesh(coreGeometry, coreMaterial);
-  core.position.y = CORE_HEIGHT / 2;
+  core.position.y = coreHeight / 2;
   scene.add(core);
 
   const resize = (): void => {
