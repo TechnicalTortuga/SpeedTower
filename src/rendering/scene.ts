@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CORE_HEIGHT, CORE_RADIUS } from '../shared/constants';
 
 export interface SceneHandle {
   scene: THREE.Scene;
@@ -12,18 +11,14 @@ export interface SceneHandle {
 }
 
 export interface SceneOptions {
-  coreRadius?: number;
-  coreHeight?: number;
+  coreRadius: number;
+  coreHeight: number;
   onFrame?: (elapsed: number, camera: THREE.Camera) => void;
 }
 
-/**
- * Sets up the debug viewport: scene, camera, orbit controls and the core tube.
- * Callers pass real core dimensions once generated geometry is available.
- */
-export function createScene(container: HTMLElement, options: SceneOptions = {}): SceneHandle {
-  const coreRadius = options.coreRadius ?? CORE_RADIUS;
-  const coreHeight = options.coreHeight ?? CORE_HEIGHT;
+/** Sets up the debug viewport: scene, camera, orbit controls and the core tube. */
+export function createScene(container: HTMLElement, options: SceneOptions): SceneHandle {
+  const { coreRadius, coreHeight } = options;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x151c20);
 

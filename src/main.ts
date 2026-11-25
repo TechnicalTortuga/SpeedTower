@@ -4,53 +4,45 @@ import { createBlockMaterial, updateSharedUniforms } from './lighting/shaders';
 import { Layer } from './meshing/layer';
 import { createScene } from './rendering/scene';
 import {
-  ACTIVE_CHUNKS,
   BLOCK_SIZE,
   CHUNK_HEIGHT,
   CIRCUMFERENCE,
-  CORE_RADIUS,
   DEFAULT_SEED,
-  MAX_CHUNKS,
 } from './shared/constants';
-import { chunkTo2DGrid, generateStage } from './world/generator';
+import { chunkTo2DGrid, generateStage, getCoreDimensions } from './world/generator';
 
 const container = document.querySelector<HTMLElement>('#scene-root');
 if (!container) throw new Error('Missing #scene-root');
 
-const circumference = CIRCUMFERENCE;
-const totalColumns = Math.max(1, Math.round(circumference / BLOCK_SIZE));
-const chunkCount = Math.min(Math.max(ACTIVE_CHUNKS, 1), MAX_CHUNKS, totalColumns);
+const totalColumns = Math.max(1, Math.round(CIRCUMFERENCE / BLOCK_SIZE));
 const stage = generateStage(DEFAULT_SEED, {
   width: totalColumns,
   height: CHUNK_HEIGHT,
 });
 const grid = chunkTo2DGrid(stage, 1);
+const core = getCoreDimensions(stage, BLOCK_SIZE);
 const blockMaterial = createBlockMaterial();
 const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
 layerGroup.name = 'Stage layers';
 
-const baseSpan = Math.floor(totalColumns / chunkCount);
-const extraColumns = totalColumns % chunkCount;
-let columnOffset = 0;
-
-for (let chunk = 0; chunk < chunkCount; chunk += 1) {
-  const columnSpan = baseSpan + (chunk < extraColumns ? 1 : 0);
+// Temporary preview: show the first ten single-column chunks while testing.
+const previewChunks = 10;
+for (let column = 0; column < Math.min(previewChunks, totalColumns); column += 1) {
   const layer = new Layer({
-    circumference,
+    circumference: CIRCUMFERENCE,
     grid,
-    columnOffset,
-    columnSpan,
+    columnOffset: column,
+    columnSpan: 1,
     material: blockMaterial,
   });
   layers.push(layer);
   layerGroup.add(layer.mesh);
-  columnOffset += columnSpan;
 }
 
 const view = createScene(container, {
-  coreRadius: CORE_RADIUS,
-  coreHeight: stage.height * BLOCK_SIZE,
+  coreRadius: core.radius,
+  coreHeight: core.height,
   onFrame: updateSharedUniforms,
 });
 view.scene.add(layerGroup);

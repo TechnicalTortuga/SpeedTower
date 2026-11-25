@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateStage, chunkTo2DGrid } from '../generator';
+import { generateStage, chunkTo2DGrid, getCoreDimensions } from '../generator';
 import { printLevelPreview } from '../visualizer';
 import { BlockType } from '../block_types';
 
@@ -13,6 +13,14 @@ describe('Unit 5: Expanded Dynamic Temple Stage Inspection', () => {
     for (let i = 0; i < stageA.voxels.length; i++) {
       expect(stageA.voxels[i]).toBe(stageB.voxels[i]);
     }
+  });
+
+  it('derives core dimensions from the generated stage', () => {
+    const stage = generateStage(3489354, { width: 100, height: 96 });
+    const core = getCoreDimensions(stage, 10);
+
+    expect(core.radius).toBeCloseTo(1000 / (2 * Math.PI) - 5, 5);
+    expect(core.height).toBe(960);
   });
 
   it('should generate and print a full 48-wide x 96-high temple tower', () => {

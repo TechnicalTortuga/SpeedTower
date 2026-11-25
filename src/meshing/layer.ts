@@ -65,14 +65,14 @@ const BLOCK_COLORS: Record<BlockType, number> = {
   [BlockType.RAMP_UP_LEFT]: 0xffffff,
   [BlockType.STAIRS_RIGHT]: 0xffffff,
   [BlockType.STAIRS_LEFT]: 0xffffff,
-  [BlockType.ONE_WAY_PLATFORM]: 0xffffff,
-  [BlockType.HAZARD_SPIKE]: 0xffffff,
-  [BlockType.BOUNCE_PAD]: 0xffffff,
+  [BlockType.ONE_WAY_PLATFORM]: 0xff0000,
+  [BlockType.HAZARD_SPIKE]: 0xff0000,
+  [BlockType.BOUNCE_PAD]: 0xff0000,
   [BlockType.CRUMBLE_PLATFORM]: 0xffffff,
-  [BlockType.VINES]: 0xffffff,
-  [BlockType.CHEST]: 0xffffff,
-  [BlockType.PORTAL_START]: 0xffffff,
-  [BlockType.PORTAL_EXIT]: 0xffffff,
+  [BlockType.VINES]: 0xff0000,
+  [BlockType.CHEST]: 0xff0000,
+  [BlockType.PORTAL_START]: 0xff0000,
+  [BlockType.PORTAL_EXIT]: 0xff0000,
 };
 
 const defaultCustomBuilder: CustomBlockBuilder = (cell) => {

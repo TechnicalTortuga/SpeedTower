@@ -219,6 +219,20 @@ export function generateStage(
   return chunk;
 }
 
+/** Physical dimensions of the core cylinder inside a generated stage. */
+export interface CoreDimensions {
+  radius: number;
+  height: number;
+}
+
+/** Derives the core from the generated footprint rather than scene constants. */
+export function getCoreDimensions(stage: VoxelStage, blockSize: number): CoreDimensions {
+  return {
+    radius: (stage.width * blockSize) / (2 * Math.PI) - blockSize / 2,
+    height: stage.height * blockSize,
+  };
+}
+
 /**
  * Converts a 3D VoxelChunk into a flattened 2D grid slice at a given Z depth.
  */
