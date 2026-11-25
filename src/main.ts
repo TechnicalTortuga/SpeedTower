@@ -6,7 +6,6 @@ import { createScene } from './rendering/scene';
 import {
   BLOCK_SIZE,
   CHUNK_HEIGHT,
-  CHUNK_WIDTH,
   CIRCUMFERENCE,
   DEFAULT_SEED,
 } from './shared/constants';
@@ -27,28 +26,30 @@ const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
 layerGroup.name = 'Stage layers';
 
-// Temporary preview: render the first ten chunks while testing.
-const previewChunks = 10;
-const chunkCount = Math.ceil(totalColumns / CHUNK_WIDTH);
-const renderedChunks = Math.min(previewChunks, chunkCount);
-const previewColumns = Math.min(renderedChunks * CHUNK_WIDTH, totalColumns);
-for (let chunk = 0; chunk < renderedChunks; chunk += 1) {
-  const columnOffset = chunk * CHUNK_WIDTH;
+// Ten chunks for the current test view; column spans derive from the ring itself.
+const chunkCount = 10;
+const baseSpan = Math.floor(totalColumns / chunkCount);
+const extraColumns = totalColumns % chunkCount;
+let columnOffset = 0;
+
+for (let chunk = 0; chunk < chunkCount; chunk += 1) {
+  const columnSpan = baseSpan + (chunk < extraColumns ? 1 : 0);
   const layer = new Layer({
     circumference: CIRCUMFERENCE,
     grid,
     columnOffset,
-    columnSpan: Math.min(CHUNK_WIDTH, totalColumns - columnOffset),
+    columnSpan,
     material: blockMaterial,
   });
   layers.push(layer);
   layerGroup.add(layer.mesh);
+  columnOffset += columnSpan;
 }
 
 const view = createScene(container, {
   coreRadius: core.radius,
   coreHeight: core.height,
-  cameraAzimuth: (previewColumns * Math.PI) / totalColumns,
+  cameraAzimuth: (columnOffset * Math.PI) / totalColumns,
   onFrame: updateSharedUniforms,
 });
 view.scene.add(layerGroup);
