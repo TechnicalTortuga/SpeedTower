@@ -7,8 +7,9 @@ import {
   ACTIVE_CHUNKS,
   BLOCK_SIZE,
   CHUNK_HEIGHT,
-  CHUNK_WIDTH,
+  CORE_RADIUS,
   DEFAULT_SEED,
+  DIAMETER,
   MAX_CHUNKS,
 } from './shared/constants';
 import { chunkTo2DGrid, generateStage } from './world/generator';
@@ -16,9 +17,11 @@ import { chunkTo2DGrid, generateStage } from './world/generator';
 const container = document.querySelector<HTMLElement>('#scene-root');
 if (!container) throw new Error('Missing #scene-root');
 
-const chunkCount = Math.min(Math.max(ACTIVE_CHUNKS, 1), MAX_CHUNKS);
+const circumference = Math.PI * DIAMETER;
+const totalColumns = Math.max(1, Math.round(circumference / BLOCK_SIZE));
+const chunkCount = Math.min(Math.max(ACTIVE_CHUNKS, 1), MAX_CHUNKS, totalColumns);
 const stage = generateStage(DEFAULT_SEED, {
-  width: CHUNK_WIDTH * chunkCount,
+  width: totalColumns,
   height: CHUNK_HEIGHT,
 });
 const grid = chunkTo2DGrid(stage, 1);
@@ -27,23 +30,26 @@ const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
 layerGroup.name = 'Stage layers';
 
+const baseSpan = Math.floor(totalColumns / chunkCount);
+const extraColumns = totalColumns % chunkCount;
+let columnOffset = 0;
+
 for (let chunk = 0; chunk < chunkCount; chunk += 1) {
+  const columnSpan = baseSpan + (chunk < extraColumns ? 1 : 0);
   const layer = new Layer({
-    circumference: stage.width * BLOCK_SIZE,
+    circumference,
     grid,
-    columnOffset: chunk * CHUNK_WIDTH,
-    columnSpan: CHUNK_WIDTH,
+    columnOffset,
+    columnSpan,
     material: blockMaterial,
   });
   layers.push(layer);
   layerGroup.add(layer.mesh);
+  columnOffset += columnSpan;
 }
 
-const firstLayer = layers[0];
-if (!firstLayer) throw new Error('No chunks were created.');
-
 const view = createScene(container, {
-  coreRadius: firstLayer.innerRadius,
+  coreRadius: CORE_RADIUS,
   coreHeight: stage.height * BLOCK_SIZE,
   onFrame: updateSharedUniforms,
 });

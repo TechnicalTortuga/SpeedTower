@@ -1,7 +1,8 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_SIZE } from '../../shared/constants';
 import { BlockType } from '../../world/block_types';
-import { Layer, type BlockCell, type CurvedQuadSpec } from '../layer';
+import { Layer, type BlockCell, type CubeSpec } from '../layer';
 
 describe('Layer', () => {
   it('skips air and sends non-solid blocks to custom builders', () => {
@@ -45,13 +46,28 @@ describe('Layer', () => {
     second.dispose();
   });
 
-  it('allows a block type to supply its own curved quads', () => {
-    const makeQuad = (cell: BlockCell): CurvedQuadSpec => ({
-      radius: cell.outerRadius + 0.02,
-      startAngle: cell.startAngle,
-      endAngle: cell.endAngle,
-      bottom: cell.bottom,
-      top: cell.top,
+  it('renders non-solid blocks as full cubes', () => {
+    const grid: BlockType[][] = [
+      Array.from({ length: 8 }, (_, column) =>
+        column === 0 ? BlockType.CHEST : BlockType.AIR
+      ),
+    ];
+    const layer = new Layer({ circumference: 8 * BLOCK_SIZE, grid });
+    const stats = layer.getStats();
+
+    expect(stats.customBlocks).toBe(1);
+    expect(stats.faces).toBe(6);
+    expect(stats.vertices).toBe(24);
+    expect(stats.triangles).toBe(12);
+
+    layer.dispose();
+  });
+
+  it('allows a block type to supply its own cubes', () => {
+    const makeCube = (cell: BlockCell): CubeSpec => ({
+      center: new THREE.Vector3(0, cell.bottom, 0),
+      angle: cell.startAngle,
+      size: cell.size,
       color: cell.color,
     });
 
@@ -63,13 +79,12 @@ describe('Layer', () => {
     const layer = new Layer({
       circumference: 8 * BLOCK_SIZE,
       grid,
-      customBuilders: new Map([[BlockType.CHEST, (cell) => [makeQuad(cell), makeQuad(cell)]]]),
+      customBuilders: new Map([[BlockType.CHEST, (cell) => [makeCube(cell), makeCube(cell)]]]),
     });
     const stats = layer.getStats();
 
-    expect(stats.solidBlocks).toBe(0);
     expect(stats.customBlocks).toBe(1);
-    expect(stats.faces).toBe(2);
+    expect(stats.faces).toBe(12);
 
     layer.dispose();
   });

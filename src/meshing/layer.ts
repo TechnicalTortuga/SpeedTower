@@ -4,13 +4,11 @@ import { BlockType, isSolidBlock } from '../world/block_types';
 
 export type BlockGrid = readonly (readonly BlockType[])[];
 
-/** One flat curved quad, used for placeholder custom objects for now. */
-export interface CurvedQuadSpec {
-  radius: number;
-  startAngle: number;
-  endAngle: number;
-  bottom: number;
-  top: number;
+/** A full cube placed at a cell's arc position, facing away from the core. */
+export interface CubeSpec {
+  center: THREE.Vector3;
+  angle: number;
+  size: number;
   color: THREE.ColorRepresentation;
 }
 
@@ -26,11 +24,12 @@ export interface BlockCell {
   endAngle: number;
   bottom: number;
   top: number;
+  size: number;
   color: THREE.ColorRepresentation;
 }
 
-/** Swap this per block type when a real model or billboard replaces the square. */
-export type CustomBlockBuilder = (cell: BlockCell) => CurvedQuadSpec[];
+/** Swap this per block type when a real model or billboard replaces the cube. */
+export type CustomBlockBuilder = (cell: BlockCell) => CubeSpec[];
 
 export interface LayerStats {
   solidBlocks: number;
@@ -76,16 +75,23 @@ const BLOCK_COLORS: Record<BlockType, number> = {
   [BlockType.PORTAL_EXIT]: 0xd18be0,
 };
 
-const defaultCustomBuilder: CustomBlockBuilder = (cell) => [
-  {
-    radius: cell.outerRadius + SURFACE_OFFSET,
-    startAngle: cell.startAngle,
-    endAngle: cell.endAngle,
-    bottom: cell.bottom,
-    top: cell.top,
-    color: cell.color,
-  },
-];
+const defaultCustomBuilder: CustomBlockBuilder = (cell) => {
+  const angle = (cell.startAngle + cell.endAngle) / 2;
+  const radius = cell.outerRadius + cell.size / 2 + SURFACE_OFFSET;
+
+  return [
+    {
+      center: new THREE.Vector3(
+        Math.cos(angle) * radius,
+        (cell.bottom + cell.top) / 2,
+        Math.sin(angle) * radius
+      ),
+      angle,
+      size: cell.size,
+      color: cell.color,
+    },
+  ];
+};
 
 class GeometryBuilder {
   private readonly positions: number[] = [];
@@ -148,16 +154,33 @@ class GeometryBuilder {
     }
   }
 
-  addCurvedQuad(spec: CurvedQuadSpec): void {
-    this.addCurvedSurface(
-      spec.radius,
-      spec.startAngle,
-      spec.endAngle,
-      spec.bottom,
-      spec.top,
-      true,
-      spec.color
-    );
+  addCube(spec: CubeSpec): void {
+    const half = spec.size / 2;
+    const radial = new THREE.Vector3(Math.cos(spec.angle), 0, Math.sin(spec.angle));
+    const tangent = new THREE.Vector3(-Math.sin(spec.angle), 0, Math.cos(spec.angle));
+    const up = new THREE.Vector3(0, 1, 0);
+    const at = (along: number, vertical: number, depth: number): THREE.Vector3 =>
+      spec.center
+        .clone()
+        .addScaledVector(tangent, along * half)
+        .addScaledVector(up, vertical * half)
+        .addScaledVector(radial, depth * half);
+
+    const backLeftBottom = at(-1, -1, -1);
+    const backRightBottom = at(1, -1, -1);
+    const backRightTop = at(1, 1, -1);
+    const backLeftTop = at(-1, 1, -1);
+    const frontLeftBottom = at(-1, -1, 1);
+    const frontRightBottom = at(1, -1, 1);
+    const frontRightTop = at(1, 1, 1);
+    const frontLeftTop = at(-1, 1, 1);
+
+    this.addQuad(frontLeftBottom, frontLeftTop, frontRightTop, frontRightBottom, radial, spec.color);
+    this.addQuad(backLeftBottom, backRightBottom, backRightTop, backLeftTop, radial.clone().negate(), spec.color);
+    this.addQuad(backRightBottom, frontRightBottom, frontRightTop, backRightTop, tangent, spec.color);
+    this.addQuad(backLeftBottom, backLeftTop, frontLeftTop, frontLeftBottom, tangent.clone().negate(), spec.color);
+    this.addQuad(backLeftTop, backRightTop, frontRightTop, frontLeftTop, up, spec.color);
+    this.addQuad(backLeftBottom, frontLeftBottom, frontRightBottom, backRightBottom, up.clone().negate(), spec.color);
   }
 
   toGeometry(): THREE.BufferGeometry {
@@ -203,6 +226,25 @@ class GeometryBuilder {
   private addTriangle(a: number, b: number, c: number): void {
     this.indices.push(a, b, c);
     this.stats.triangles += 1;
+  }
+
+  private addQuad(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    c: THREE.Vector3,
+    d: THREE.Vector3,
+    normal: THREE.Vector3,
+    colorValue: THREE.ColorRepresentation
+  ): void {
+    const vertexColor = new THREE.Color(colorValue);
+    const i0 = this.addVertex(a, normal, [0, 0], vertexColor);
+    const i1 = this.addVertex(b, normal, [0, 1], vertexColor);
+    const i2 = this.addVertex(c, normal, [1, 1], vertexColor);
+    const i3 = this.addVertex(d, normal, [1, 0], vertexColor);
+
+    this.addTriangle(i0, i1, i2);
+    this.addTriangle(i0, i2, i3);
+    this.stats.faces += 1;
   }
 
   private addCurvedSurface(
@@ -410,8 +452,8 @@ export class Layer {
           builder.noteSolidBlock();
         } else {
           const buildCustom = this.customBuilders.get(type) ?? defaultCustomBuilder;
-          for (const quad of buildCustom(cell)) {
-            builder.addCurvedQuad(quad);
+          for (const cube of buildCustom(cell)) {
+            builder.addCube(cube);
           }
           builder.noteCustomBlock();
         }
@@ -483,6 +525,7 @@ export class Layer {
       endAngle: (column + 1) * this.angularWidth,
       bottom: row * this.effectiveBlockSize,
       top: (row + 1) * this.effectiveBlockSize,
+      size: this.effectiveBlockSize,
       color: BLOCK_COLORS[type],
     };
   }
