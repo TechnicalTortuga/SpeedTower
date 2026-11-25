@@ -7,6 +7,9 @@ export const CIRCUMFERENCE = 1000;
 /** Nominal voxel edge length: used for block width, depth and height. */
 export const BLOCK_SIZE = 10;
 
+/** Columns per generated chunk; the total chunk count derives from circumference. */
+export const CHUNK_WIDTH = 10;
+
 /** Rows in the generator; physical tower height is rows × BLOCK_SIZE. */
 export const CHUNK_HEIGHT = 96;
 

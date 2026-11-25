@@ -13,6 +13,8 @@ export interface SceneHandle {
 export interface SceneOptions {
   coreRadius: number;
   coreHeight: number;
+  /** Camera angle around the tower in radians; defaults to the +Z side. */
+  cameraAzimuth?: number;
   onFrame?: (elapsed: number, camera: THREE.Camera) => void;
 }
 
@@ -29,7 +31,12 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     0.1,
     Math.max(200, viewDistance * 3)
   );
-  camera.position.set(coreRadius * 0.45, coreHeight * 0.7, viewDistance);
+  const azimuth = options.cameraAzimuth ?? Math.PI / 2;
+  camera.position.set(
+    Math.cos(azimuth) * viewDistance,
+    coreHeight * 0.7,
+    Math.sin(azimuth) * viewDistance
+  );
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
