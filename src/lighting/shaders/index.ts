@@ -1,0 +1,44 @@
+import * as THREE from 'three';
+import blockFragmentSource from './block.frag.glsl?raw';
+import blockVertexSource from './block.vert.glsl?raw';
+import commonSource from './common.glsl?raw';
+
+/** Uniform objects are shared by reference so every material sees the same values. */
+export const SHARED_UNIFORMS = {
+  uTime: { value: 0 },
+  uCameraPosition: { value: new THREE.Vector3() },
+  uLightDirection: { value: new THREE.Vector3(0.55, 1, 0.35).normalize() },
+};
+
+export interface ShaderMaterialOptions {
+  vertexShader: string;
+  fragmentShader: string;
+  uniforms?: Record<string, THREE.IUniform>;
+  vertexColors?: boolean;
+  transparent?: boolean;
+  side?: THREE.Side;
+}
+
+/** The one way to make a ShaderMaterial in this project. */
+export function createShaderMaterial(options: ShaderMaterialOptions): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...SHARED_UNIFORMS, ...(options.uniforms ?? {}) },
+    vertexShader: `${commonSource}\n${options.vertexShader}`,
+    fragmentShader: `${commonSource}\n${options.fragmentShader}`,
+    vertexColors: options.vertexColors ?? true,
+    transparent: options.transparent ?? false,
+    side: options.side ?? THREE.FrontSide,
+  });
+}
+
+export function createBlockMaterial(): THREE.ShaderMaterial {
+  return createShaderMaterial({
+    vertexShader: blockVertexSource,
+    fragmentShader: blockFragmentSource,
+  });
+}
+
+export function updateSharedUniforms(elapsed: number, camera: THREE.Camera): void {
+  SHARED_UNIFORMS.uTime.value = elapsed;
+  camera.getWorldPosition(SHARED_UNIFORMS.uCameraPosition.value);
+}

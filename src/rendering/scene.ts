@@ -14,6 +14,7 @@ export interface SceneHandle {
 export interface SceneOptions {
   coreRadius?: number;
   coreHeight?: number;
+  onFrame?: (elapsed: number, camera: THREE.Camera) => void;
 }
 
 /**
@@ -67,8 +68,10 @@ export function createScene(container: HTMLElement, options: SceneOptions = {}):
   window.addEventListener('resize', resize);
 
   let frameId = 0;
+  const clock = new THREE.Clock();
   const animate = (): void => {
     frameId = requestAnimationFrame(animate);
+    options.onFrame?.(clock.getElapsedTime(), camera);
     controls.update();
     renderer.render(scene, camera);
   };
