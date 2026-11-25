@@ -30,6 +30,21 @@ describe('Layer', () => {
     layer.dispose();
   });
 
+  it('tiles chunks without emitting side faces at a shared seam', () => {
+    const grid = [Array.from({ length: 4 }, () => BlockType.SOLID)];
+    const circumference = 4 * BLOCK_SIZE;
+    const first = new Layer({ circumference, grid, columnOffset: 0, columnSpan: 2 });
+    const second = new Layer({ circumference, grid, columnOffset: 2, columnSpan: 2 });
+
+    // Two columns per chunk, four remaining faces each: outer, inner, top and bottom.
+    expect(first.getStats().faces).toBe(8);
+    expect(second.getStats().faces).toBe(8);
+    expect(first.columnSpan + second.columnSpan).toBe(first.columnCount);
+
+    first.dispose();
+    second.dispose();
+  });
+
   it('allows a block type to supply its own curved quads', () => {
     const makeQuad = (cell: BlockCell): CurvedQuadSpec => ({
       radius: cell.outerRadius + 0.02,

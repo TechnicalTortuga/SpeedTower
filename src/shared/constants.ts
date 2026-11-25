@@ -11,3 +11,10 @@ export const ARC_SEGMENTS = 2;
 
 /** Small radial lift for custom squares so they do not fight with solid outer faces. */
 export const SURFACE_OFFSET = 0.01;
+
+/** Chunk limits and layout. Circumference grows with the active chunk count. */
+export const MAX_CHUNKS = 10;
+export const ACTIVE_CHUNKS = 10;
+export const CHUNK_WIDTH = 48;
+export const CHUNK_HEIGHT = 96;
+export const LAYER_COUNT = 1;

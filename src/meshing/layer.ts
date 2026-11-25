@@ -44,6 +44,10 @@ export interface LayerOptions {
   circumference: number;
   grid: BlockGrid;
   blockSize?: number;
+  /** Global column where this mesh starts; defaults to the whole ring. */
+  columnOffset?: number;
+  /** Number of global columns this mesh covers; defaults to the whole ring. */
+  columnSpan?: number;
   customBuilders?: ReadonlyMap<BlockType, CustomBlockBuilder>;
   material?: THREE.Material;
 }
@@ -313,6 +317,8 @@ export class Layer {
   readonly innerRadius: number;
   readonly outerRadius: number;
   readonly angularWidth: number;
+  readonly columnOffset: number;
+  readonly columnSpan: number;
 
   private grid: BlockGrid;
   private stats: LayerStats;
@@ -331,6 +337,8 @@ export class Layer {
     }
 
     this.columnCount = Math.max(1, Math.round(circumference / requestedBlockSize));
+    this.columnOffset = options.columnOffset ?? 0;
+    this.columnSpan = options.columnSpan ?? this.columnCount;
     this.effectiveBlockSize = circumference / this.columnCount;
     this.radius = circumference / (2 * Math.PI);
     this.innerRadius = this.radius - this.effectiveBlockSize / 2;
@@ -339,6 +347,20 @@ export class Layer {
 
     if (this.innerRadius <= 0) {
       throw new Error('Layer circumference is too small for the requested block size.');
+    }
+    if (
+      !Number.isInteger(this.columnOffset) ||
+      this.columnOffset < 0 ||
+      this.columnOffset >= this.columnCount
+    ) {
+      throw new Error(`Layer columnOffset must be in [0, ${this.columnCount - 1}].`);
+    }
+    if (
+      !Number.isInteger(this.columnSpan) ||
+      this.columnSpan <= 0 ||
+      this.columnOffset + this.columnSpan > this.columnCount
+    ) {
+      throw new Error('Layer columnSpan must fit inside the full ring.');
     }
 
     this.grid = options.grid;
@@ -371,7 +393,8 @@ export class Layer {
     const builder = new GeometryBuilder();
 
     for (let row = 0; row < this.grid.length; row += 1) {
-      for (let column = 0; column < this.columnCount; column += 1) {
+      for (let localColumn = 0; localColumn < this.columnSpan; localColumn += 1) {
+        const column = this.columnOffset + localColumn;
         const type = this.blockAt(column, row);
         if (type === undefined || type === BlockType.AIR) continue;
 

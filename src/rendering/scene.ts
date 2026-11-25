@@ -27,8 +27,14 @@ export function createScene(container: HTMLElement, options: SceneOptions = {}):
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x151c20);
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
-  camera.position.set(coreRadius * 4, coreHeight * 0.7, coreRadius * 10);
+  const viewDistance = Math.max(coreHeight * 1.1, coreRadius * 6);
+  const camera = new THREE.PerspectiveCamera(
+    60,
+    1,
+    0.1,
+    Math.max(200, viewDistance * 3)
+  );
+  camera.position.set(coreRadius * 0.45, coreHeight * 0.7, viewDistance);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -38,7 +44,7 @@ export function createScene(container: HTMLElement, options: SceneOptions = {}):
   controls.target.set(0, coreHeight / 2, 0);
   controls.enableDamping = true;
   controls.minDistance = 3;
-  controls.maxDistance = 60;
+  controls.maxDistance = Math.max(60, viewDistance * 2.5);
   controls.update();
 
   scene.add(new THREE.HemisphereLight(0xcfe4d6, 0x243036, 1.6));
