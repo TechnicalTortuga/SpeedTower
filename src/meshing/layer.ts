@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARC_SEGMENTS, BLOCK_SIZE, SURFACE_OFFSET } from '../shared/constants';
+import { ARC_SEGMENTS, BLOCK_SIZE } from '../shared/constants';
 import { BlockType, isSolidBlock } from '../world/block_types';
 
 export type BlockGrid = readonly (readonly BlockType[])[];
@@ -59,32 +59,31 @@ interface OpenFaces {
 }
 
 const BLOCK_COLORS: Record<BlockType, number> = {
-  [BlockType.AIR]: 0x000000,
+  [BlockType.AIR]: 0xffffff,
   [BlockType.SOLID]: 0xffffff,
   [BlockType.RAMP_UP_RIGHT]: 0xffffff,
   [BlockType.RAMP_UP_LEFT]: 0xffffff,
   [BlockType.STAIRS_RIGHT]: 0xffffff,
   [BlockType.STAIRS_LEFT]: 0xffffff,
-  [BlockType.ONE_WAY_PLATFORM]: 0x86b6c7,
-  [BlockType.HAZARD_SPIKE]: 0xd76a5a,
-  [BlockType.BOUNCE_PAD]: 0xe2c85b,
+  [BlockType.ONE_WAY_PLATFORM]: 0xffffff,
+  [BlockType.HAZARD_SPIKE]: 0xffffff,
+  [BlockType.BOUNCE_PAD]: 0xffffff,
   [BlockType.CRUMBLE_PLATFORM]: 0xffffff,
-  [BlockType.VINES]: 0x6fa36c,
-  [BlockType.CHEST]: 0xc9873f,
-  [BlockType.PORTAL_START]: 0x6fc3df,
-  [BlockType.PORTAL_EXIT]: 0xd18be0,
+  [BlockType.VINES]: 0xffffff,
+  [BlockType.CHEST]: 0xffffff,
+  [BlockType.PORTAL_START]: 0xffffff,
+  [BlockType.PORTAL_EXIT]: 0xffffff,
 };
 
 const defaultCustomBuilder: CustomBlockBuilder = (cell) => {
   const angle = (cell.startAngle + cell.endAngle) / 2;
-  const radius = cell.outerRadius + cell.size / 2 + SURFACE_OFFSET;
 
   return [
     {
       center: new THREE.Vector3(
-        Math.cos(angle) * radius,
+        Math.cos(angle) * cell.radius,
         (cell.bottom + cell.top) / 2,
-        Math.sin(angle) * radius
+        Math.sin(angle) * cell.radius
       ),
       angle,
       size: cell.size,

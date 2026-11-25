@@ -1,25 +1,23 @@
 /** Shared scene tuning values. */
 export const DEFAULT_SEED = 1337;
 
-/** Nominal voxel edge length: used for block width, depth and height. */
-export const BLOCK_SIZE = 0.75;
+/** Circumference of the shell in world units; the generator width derives from this. */
+export const CIRCUMFERENCE = 1000;
 
-/**
- * Diameter at the centre of the block shell. Chosen so one turn is 20 whole blocks.
- * This drives the generator width and the core radius.
- */
-export const DIAMETER = 15 / Math.PI;
-export const CORE_RADIUS = DIAMETER / 2 - BLOCK_SIZE / 2;
-export const CORE_HEIGHT = 12;
+/** Nominal voxel edge length: used for block width, depth and height. */
+export const BLOCK_SIZE = 10;
+
+/** Rows in the generator; physical tower height is rows × BLOCK_SIZE. */
+export const CHUNK_HEIGHT = 96;
+
+/** Fallback core dimensions; main derives them from the generated layer. */
+export const CORE_RADIUS = CIRCUMFERENCE / (2 * Math.PI) - BLOCK_SIZE / 2;
+export const CORE_HEIGHT = CHUNK_HEIGHT * BLOCK_SIZE;
 
 /** Arc subdivisions per block, so wedge surfaces follow the ring instead of cutting corners. */
 export const ARC_SEGMENTS = 2;
 
-/** Small radial lift for custom cubes so they do not fight with solid outer faces. */
-export const SURFACE_OFFSET = 0.01;
-
-/** Chunk limits and vertical layout. Circumference comes from DIAMETER. */
+/** Chunk cap and layer count. Chunk spans derive from circumference and block size. */
 export const MAX_CHUNKS = 10;
 export const ACTIVE_CHUNKS = 10;
-export const CHUNK_HEIGHT = 96;
 export const LAYER_COUNT = 1;

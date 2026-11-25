@@ -60,6 +60,20 @@ describe('Layer', () => {
     expect(stats.vertices).toBe(24);
     expect(stats.triangles).toBe(12);
 
+    const positions = layer.mesh.geometry.getAttribute('position');
+    let sumX = 0;
+    let sumY = 0;
+    let sumZ = 0;
+    for (let index = 0; index < positions.count; index += 1) {
+      sumX += positions.getX(index);
+      sumY += positions.getY(index);
+      sumZ += positions.getZ(index);
+    }
+    const centreRadius = Math.hypot(sumX / positions.count, sumZ / positions.count);
+
+    expect(centreRadius).toBeCloseTo(layer.radius, 5);
+    expect(sumY / positions.count).toBeCloseTo(BLOCK_SIZE / 2, 5);
+
     layer.dispose();
   });
 

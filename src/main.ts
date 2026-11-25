@@ -7,9 +7,9 @@ import {
   ACTIVE_CHUNKS,
   BLOCK_SIZE,
   CHUNK_HEIGHT,
+  CIRCUMFERENCE,
   CORE_RADIUS,
   DEFAULT_SEED,
-  DIAMETER,
   MAX_CHUNKS,
 } from './shared/constants';
 import { chunkTo2DGrid, generateStage } from './world/generator';
@@ -17,7 +17,7 @@ import { chunkTo2DGrid, generateStage } from './world/generator';
 const container = document.querySelector<HTMLElement>('#scene-root');
 if (!container) throw new Error('Missing #scene-root');
 
-const circumference = Math.PI * DIAMETER;
+const circumference = CIRCUMFERENCE;
 const totalColumns = Math.max(1, Math.round(circumference / BLOCK_SIZE));
 const chunkCount = Math.min(Math.max(ACTIVE_CHUNKS, 1), MAX_CHUNKS, totalColumns);
 const stage = generateStage(DEFAULT_SEED, {

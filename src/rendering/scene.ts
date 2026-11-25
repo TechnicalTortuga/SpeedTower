@@ -54,7 +54,7 @@ export function createScene(container: HTMLElement, options: SceneOptions = {}):
 
   const coreGeometry = new THREE.CylinderGeometry(coreRadius, coreRadius, coreHeight, 32);
   const coreMaterial = new THREE.MeshStandardMaterial({
-    color: 0x5d706a,
+    color: 0xffffff,
     roughness: 0.85,
     metalness: 0.05,
   });
