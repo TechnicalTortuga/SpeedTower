@@ -117,6 +117,20 @@ describe('level session', () => {
 });
 
 describe('run tracking', () => {
+  it('waits for movement after every reset and new level', () => {
+    const tracker = new RunTracker();
+    tracker.startRun(5);
+    for (const respawn of [() => tracker.resetLevel(), () => tracker.beginNextLevel(9)]) {
+      tracker.start();
+      tracker.tick();
+      respawn();
+      const run = tracker.runMilliseconds;
+      tracker.tick();
+      expect(tracker.levelMilliseconds).toBe(0);
+      expect(tracker.runMilliseconds).toBe(run);
+    }
+  });
+
   it('times from the first input and keeps run time across level resets', () => {
     const tracker = new RunTracker();
     tracker.startRun(5);

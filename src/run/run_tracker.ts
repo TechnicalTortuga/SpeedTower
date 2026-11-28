@@ -11,7 +11,8 @@ const toMilliseconds = (ticks: number): number => Math.round(ticks * TICK_SECOND
 
 /**
  * Timing and seed history of a run. Time counts simulation steps, so it stops
- * whenever the game does. The clock starts with the first input of a run.
+ * whenever the game does. After every spawn (a new run, a reset or the next level)
+ * both clocks wait for `start`, called on the player's first movement.
  */
 export class RunTracker {
   startSeed = 0;
@@ -32,7 +33,7 @@ export class RunTracker {
   }
 
   startRun(seed: number): void {
-    if (this.started && this.seed !== seed) this.previousSeed = this.seed;
+    if (this.runTicks > 0 && this.seed !== seed) this.previousSeed = this.seed;
     this.startSeed = seed;
     this.seed = seed;
     this.level = 1;
@@ -56,8 +57,9 @@ export class RunTracker {
     if (this.started) this.levelPaused = true;
   }
 
-  /** Restarts the level clock. The run clock keeps the time already spent. */
+  /** Zeroes the level clock and stops both. The run clock keeps the time already spent. */
   resetLevel(): void {
+    this.started = false;
     this.levelTicks = 0;
     this.levelPaused = false;
   }
