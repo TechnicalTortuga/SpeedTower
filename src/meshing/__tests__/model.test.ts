@@ -16,6 +16,13 @@ v 2 1 0
 f 4 5 6
 `;
 
+const FLAT_OBJ = `o Platform
+v -1 0 0
+v 1 0 0
+v 0 2 0
+f 1 2 3
+`;
+
 const cell: BlockCell = {
   column: 0,
   row: 0,
@@ -53,5 +60,26 @@ describe('cell models', () => {
     const specs = createCellModelBuilder(model)(cell) as ModelSpec[];
     expect(specs).toHaveLength(2);
     expect(specs[0]!.matrix.equals(specs[1]!.matrix)).toBe(true);
+  });
+
+  it('aligns the model top with the cell top', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(FLAT_OBJ))
+    );
+
+    const model = await loadModelGeometries('top-anchor-test.obj');
+    const specs = createCellModelBuilder(model, { verticalAnchor: 'top' })(cell) as ModelSpec[];
+    const bounds = new THREE.Box3();
+
+    for (const spec of specs) {
+      const geometry = spec.geometry.clone();
+      geometry.applyMatrix4(spec.matrix);
+      geometry.computeBoundingBox();
+      if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+    }
+
+    expect(bounds.max.y).toBeCloseTo(cell.top, 5);
+    expect(bounds.min.y).toBeCloseTo(cell.top - cell.size, 5);
   });
 });

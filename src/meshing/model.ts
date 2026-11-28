@@ -10,11 +10,15 @@ export interface ModelGeometrySet {
 
 const geometryCache = new Map<string, Promise<ModelGeometrySet>>();
 
+export type VerticalAnchor = 'bottom' | 'center' | 'top';
+
 export interface CellModelOptions {
   /** Flip local X before placement; used for mirrored left/right variants. */
   mirrorX?: boolean;
   /** Extra counter-clockwise rotation about Y, in radians, before placement. */
   rotationYOffset?: number;
+  /** Which part of the model lines up with the cell vertically. */
+  verticalAnchor?: VerticalAnchor;
 }
 
 /** Loads and centre-pivots an OBJ once per URL, reusing it for every cell. */
@@ -27,7 +31,7 @@ export function loadModelGeometries(url: string): Promise<ModelGeometrySet> {
   return cached;
 }
 
-/** Builds a model that fills one block cell, sits on its floor and faces outward. */
+/** Builds a model that fills one block cell and faces outward. */
 export function createCellModelBuilder(
   model: ModelGeometrySet,
   options: CellModelOptions = {}
@@ -42,10 +46,19 @@ export function createCellModelBuilder(
     if (extent <= 0) return [];
 
     const scale = cell.size / extent;
+    const anchor = options.verticalAnchor ?? 'bottom';
+    const modelCenterY = (model.bounds.min.y + model.bounds.max.y) / 2;
+    const anchorY =
+      anchor === 'top'
+        ? cell.top - model.bounds.max.y * scale
+        : anchor === 'center'
+          ? (cell.bottom + cell.top) / 2 - modelCenterY * scale
+          : cell.bottom - model.bounds.min.y * scale;
+
     const matrix = new THREE.Matrix4()
       .makeTranslation(
         Math.cos(angle) * cell.radius,
-        cell.bottom - model.bounds.min.y * scale,
+        anchorY,
         Math.sin(angle) * cell.radius
       )
       .multiply(
