@@ -10,6 +10,7 @@ import {
   DEFAULT_SEED,
 } from './shared/constants';
 import { chunkTo2DGrid, generateStage, getCoreDimensions } from './world/generator';
+import { printLevelPreview } from './world/visualizer';
 
 const container = document.querySelector<HTMLElement>('#scene-root');
 if (!container) throw new Error('Missing #scene-root');
@@ -20,6 +21,7 @@ const stage = generateStage(DEFAULT_SEED, {
   height: CHUNK_HEIGHT,
 });
 const grid = chunkTo2DGrid(stage, 1);
+printLevelPreview(grid, 'SpeedTower stage');
 const core = getCoreDimensions(stage, BLOCK_SIZE);
 const blockMaterial = createBlockMaterial();
 const layers: Layer[] = [];
