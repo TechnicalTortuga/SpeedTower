@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { createBlockMaterial, updateSharedUniforms } from './lighting/shaders';
+import { createLadderBuilder, loadLadderGeometries } from './meshing/ladder';
 import { Layer, type CustomBlockBuilder } from './meshing/layer';
 import { createPlatformBuilder, loadPlatformGeometries } from './meshing/platform';
 import { createRampBuilder, loadRampGeometries } from './meshing/ramp';
@@ -28,16 +29,18 @@ const grid = chunkTo2DGrid(stage, 1);
 printLevelPreview(grid, 'SpeedTower stage');
 const core = getCoreDimensions(stage, BLOCK_SIZE);
 const blockMaterial = createBlockMaterial();
-const [spikeModel, rampModel, platformModel] = await Promise.all([
+const [spikeModel, rampModel, platformModel, ladderModel] = await Promise.all([
   loadSpikeGeometries(),
   loadRampGeometries(),
   loadPlatformGeometries(),
+  loadLadderGeometries(),
 ]);
 const customBuilders = new Map<BlockType, CustomBlockBuilder>([
   [BlockType.HAZARD_SPIKE, createSpikeBuilder(spikeModel)],
   [BlockType.RAMP_UP_RIGHT, createRampBuilder(rampModel)],
   [BlockType.RAMP_UP_LEFT, createRampBuilder(rampModel, true)],
   [BlockType.ONE_WAY_PLATFORM, createPlatformBuilder(platformModel)],
+  [BlockType.VINES, createLadderBuilder(ladderModel)],
 ]);
 const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
