@@ -19,7 +19,8 @@ describe('Unit 5: Expanded Dynamic Temple Stage Inspection', () => {
     const stage = generateStage(3489354, { width: 100, height: 96 });
     const core = getCoreDimensions(stage, 10);
 
-    expect(core.radius).toBeCloseTo(1000 / (2 * Math.PI) - 5, 5);
+    expect(core.radius).toBeCloseTo(1000 / (2 * Math.PI) - 5.5, 5);
+    expect(core.radius).toBeLessThan(1000 / (2 * Math.PI) - 5);
     expect(core.height).toBe(960);
   });
 

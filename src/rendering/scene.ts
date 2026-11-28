@@ -28,7 +28,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   const camera = new THREE.PerspectiveCamera(
     60,
     1,
-    0.1,
+    Math.max(1, coreRadius * 0.01),
     Math.max(200, viewDistance * 3)
   );
   const azimuth = options.cameraAzimuth ?? Math.PI / 2;
@@ -59,6 +59,9 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     color: 0xffffff,
     roughness: 0.85,
     metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   const core = new THREE.Mesh(coreGeometry, coreMaterial);
   core.position.y = coreHeight / 2;

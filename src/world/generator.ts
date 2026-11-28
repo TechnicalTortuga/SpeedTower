@@ -225,10 +225,16 @@ export interface CoreDimensions {
   height: number;
 }
 
+/** Fraction of a block kept between the core and the inner block faces. */
+const CORE_CLEARANCE_RATIO = 0.05;
+
 /** Derives the core from the generated footprint rather than scene constants. */
 export function getCoreDimensions(stage: VoxelStage, blockSize: number): CoreDimensions {
   return {
-    radius: (stage.width * blockSize) / (2 * Math.PI) - blockSize / 2,
+    radius:
+      (stage.width * blockSize) / (2 * Math.PI) -
+      blockSize / 2 -
+      blockSize * CORE_CLEARANCE_RATIO,
     height: stage.height * blockSize,
   };
 }
