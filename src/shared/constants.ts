@@ -1,5 +1,5 @@
 /** Shared scene tuning values. */
-export const DEFAULT_SEED = 13337;
+export const DEFAULT_SEED = 13327;
 
 /** Circumference of the shell in world units; the generator width derives from this. */
 export const CIRCUMFERENCE = 10000;
