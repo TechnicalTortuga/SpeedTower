@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_SIZE } from '../../shared/constants';
 import { BlockType } from '../../world/block_types';
-import { Layer, type BlockCell, type CubeSpec } from '../layer';
+import { Layer, type BlockCell, type CubeSpec, type ModelSpec } from '../layer';
 
 describe('Layer', () => {
   it('skips air and sends non-solid blocks to custom builders', () => {
@@ -101,5 +101,41 @@ describe('Layer', () => {
     expect(stats.faces).toBe(12);
 
     layer.dispose();
+  });
+
+  it('merges imported model geometry into the chunk mesh', () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+    );
+    geometry.setIndex([0, 1, 2]);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+
+    const makeModel = (cell: BlockCell): ModelSpec => ({
+      geometry,
+      matrix: new THREE.Matrix4(),
+      color: cell.color,
+    });
+    const grid: BlockType[][] = [
+      Array.from({ length: 8 }, (_, column) =>
+        column === 0 ? BlockType.HAZARD_SPIKE : BlockType.AIR
+      ),
+    ];
+    const layer = new Layer({
+      circumference: 8 * BLOCK_SIZE,
+      grid,
+      customBuilders: new Map([[BlockType.HAZARD_SPIKE, (cell) => [makeModel(cell)]]]),
+    });
+    const stats = layer.getStats();
+
+    expect(stats.customBlocks).toBe(1);
+    expect(stats.triangles).toBe(1);
+    expect(stats.vertices).toBe(3);
+    expect(layer.mesh.geometry.getIndex()?.count).toBe(3);
+
+    layer.dispose();
+    geometry.dispose();
   });
 });

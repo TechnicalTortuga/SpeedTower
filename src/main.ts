@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import './style.css';
 import { createBlockMaterial, updateSharedUniforms } from './lighting/shaders';
-import { Layer } from './meshing/layer';
+import { Layer, type CustomBlockBuilder } from './meshing/layer';
+import { createSpikeBuilder, loadSpikeGeometries } from './meshing/spike';
 import { createScene } from './rendering/scene';
 import {
   BLOCK_SIZE,
@@ -9,6 +10,7 @@ import {
   CIRCUMFERENCE,
   DEFAULT_SEED,
 } from './shared/constants';
+import { BlockType } from './world/block_types';
 import { chunkTo2DGrid, generateStage, getCoreDimensions } from './world/generator';
 import { printLevelPreview } from './world/visualizer';
 
@@ -24,6 +26,10 @@ const grid = chunkTo2DGrid(stage, 1);
 printLevelPreview(grid, 'SpeedTower stage');
 const core = getCoreDimensions(stage, BLOCK_SIZE);
 const blockMaterial = createBlockMaterial();
+const spikeGeometries = await loadSpikeGeometries();
+const customBuilders = new Map<BlockType, CustomBlockBuilder>([
+  [BlockType.HAZARD_SPIKE, createSpikeBuilder(spikeGeometries)],
+]);
 const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
 layerGroup.name = 'Stage layers';
@@ -41,6 +47,7 @@ for (let chunk = 0; chunk < chunkCount; chunk += 1) {
     grid,
     columnOffset,
     columnSpan,
+    customBuilders,
     material: blockMaterial,
   });
   layers.push(layer);

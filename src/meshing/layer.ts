@@ -28,8 +28,22 @@ export interface BlockCell {
   color: THREE.ColorRepresentation;
 }
 
+/** An imported model placed in a block cell with a world-space transform. */
+export interface ModelSpec {
+  geometry: THREE.BufferGeometry;
+  matrix: THREE.Matrix4;
+  color: THREE.ColorRepresentation;
+}
+
+/** Any geometry a custom builder can emit into the merged chunk mesh. */
+export type CustomBlockPart = CubeSpec | ModelSpec;
+
 /** Swap this per block type when a real model or billboard replaces the cube. */
-export type CustomBlockBuilder = (cell: BlockCell) => CubeSpec[];
+export type CustomBlockBuilder = (cell: BlockCell) => CustomBlockPart[];
+
+function isModelSpec(part: CustomBlockPart): part is ModelSpec {
+  return 'geometry' in part;
+}
 
 export interface LayerStats {
   solidBlocks: number;
@@ -180,6 +194,47 @@ class GeometryBuilder {
     this.addQuad(backLeftBottom, backLeftTop, frontLeftTop, frontLeftBottom, tangent.clone().negate(), spec.color);
     this.addQuad(backLeftTop, backRightTop, frontRightTop, frontLeftTop, up, spec.color);
     this.addQuad(backLeftBottom, frontLeftBottom, frontRightBottom, backRightBottom, up.clone().negate(), spec.color);
+  }
+
+  addModel(spec: ModelSpec): void {
+    const positions = spec.geometry.getAttribute('position');
+    if (!positions) return;
+
+    const normals = spec.geometry.getAttribute('normal');
+    const uvs = spec.geometry.getAttribute('uv');
+    const index = spec.geometry.getIndex();
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(spec.matrix);
+    const vertexColor = new THREE.Color(spec.color);
+    const point = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const vertexIndices: number[] = [];
+
+    for (let vertex = 0; vertex < positions.count; vertex += 1) {
+      point.fromBufferAttribute(positions, vertex).applyMatrix4(spec.matrix);
+      if (normals) {
+        normal.fromBufferAttribute(normals, vertex).applyMatrix3(normalMatrix).normalize();
+      } else {
+        normal.set(0, 1, 0);
+      }
+      vertexIndices.push(
+        this.addVertex(
+          point,
+          normal,
+          [uvs?.getX(vertex) ?? 0, uvs?.getY(vertex) ?? 0],
+          vertexColor
+        )
+      );
+    }
+
+    const triangleCount = Math.floor((index?.count ?? positions.count) / 3);
+    for (let triangle = 0; triangle < triangleCount; triangle += 1) {
+      const i0 = index?.getX(triangle * 3) ?? triangle * 3;
+      const i1 = index?.getX(triangle * 3 + 1) ?? triangle * 3 + 1;
+      const i2 = index?.getX(triangle * 3 + 2) ?? triangle * 3 + 2;
+
+      this.addTriangle(vertexIndices[i0]!, vertexIndices[i1]!, vertexIndices[i2]!);
+    }
+    this.stats.faces += triangleCount;
   }
 
   toGeometry(): THREE.BufferGeometry {
@@ -451,8 +506,12 @@ export class Layer {
           builder.noteSolidBlock();
         } else {
           const buildCustom = this.customBuilders.get(type) ?? defaultCustomBuilder;
-          for (const cube of buildCustom(cell)) {
-            builder.addCube(cube);
+          for (const part of buildCustom(cell)) {
+            if (isModelSpec(part)) {
+              builder.addModel(part);
+            } else {
+              builder.addCube(part);
+            }
           }
           builder.noteCustomBlock();
         }
