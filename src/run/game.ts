@@ -57,6 +57,8 @@ export class Game {
   private accumulator = 0;
   private previous = { x: 0, y: 0 };
   private message = '';
+  /** When true, reaching the exit replays the current seed. */
+  private looping = false;
   private swapMs: number | null = null;
   /** Time the latest frame spent running simulation steps. */
   simulationMs = 0;
@@ -72,6 +74,7 @@ export class Game {
       restartRun: () => this.restartRun(),
       newSeed: () => this.startRun(randomSeed()),
       playSeed: (seed) => this.startRun(seed),
+      toggleLoop: () => this.toggleLoop(),
       saveSeed: (seed) => {
         const stored = this.dependencies.storage.saveSeed(seed);
         this.message = stored
@@ -127,6 +130,7 @@ export class Game {
       else this.pause();
     }
     if (input.takePress('KeyR') && this.state === 'playing') this.resetLevel('Level reset');
+    if (input.takePress('KeyL')) this.toggleLoop();
 
     // Mesh the next level a piece at a time so the exit only has to swap it in.
     if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
@@ -235,8 +239,14 @@ export class Game {
     const { isBest, isOverall, stored } = this.dependencies.storage.recordTime(result);
     const award = isOverall ? ' · New all-time best!' : isBest ? ' · New seed best!' : '';
     const notes = `${award}${stored ? '' : ' (not saved)'}`;
-    this.hud.toast(`Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`);
+    const summary = `Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`;
 
+    if (this.looping) {
+      // The same level restarts in place, so there is nothing to load.
+      this.resetLevel(summary);
+      return;
+    }
+    this.hud.toast(summary);
     if (this.upcoming) {
       this.advance();
     } else {
@@ -309,6 +319,12 @@ export class Game {
     return this.generation;
   }
 
+  private toggleLoop(): void {
+    this.looping = !this.looping;
+    this.hud.toast(this.looping ? 'Looping this seed' : 'Loop off');
+    if (this.state === 'paused' || this.state === 'failed') this.showMenu();
+  }
+
   private resetLevel(message: string): void {
     if (!this.active) return;
     this.active.session.reset();
@@ -348,6 +364,7 @@ export class Game {
       startSeed: this.tracker.startSeed,
       previousSeed: this.tracker.previousSeed,
       canResume: this.state === 'paused',
+      looping: this.looping,
       message: this.message,
       saved: storage.savedSeeds.map((seed) => ({ seed, best: storage.bestTimes(seed) })),
       fastest: storage.fastest(FASTEST_SHOWN),
@@ -385,6 +402,7 @@ export class Game {
     this.hud.update({
       level: this.tracker.level,
       seed: this.tracker.seed,
+      looping: this.looping,
       levelMilliseconds: this.tracker.levelMilliseconds,
       runMilliseconds: this.tracker.runMilliseconds,
       best: this.dependencies.storage.bestTimes(this.tracker.seed),
@@ -393,6 +411,7 @@ export class Game {
       slots: active?.session.boosts.slots ?? [null, null],
       shield: active?.session.boosts.shield ?? false,
       invincibleSeconds: active?.session.boosts.invincibleSeconds ?? 0,
+      hops: active?.session.player.hops ?? 0,
       effects: (['speed', 'jump'] as const)
         .map((kind) => ({ kind, seconds: active?.session.boosts.remaining(kind) ?? 0 }))
         .filter((effect) => effect.seconds > 0),

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { BlockType } from '../../world/block_types';
 import { VoxelStage } from '../../world/stage';
 import { LevelWorld } from '../collision';
-import { createPlayer, stepPlayer, type MoveInput, type PlayerState } from '../controller';
+import {
+  createPlayer,
+  launch,
+  stepPlayer,
+  type MoveInput,
+  type PlayerState,
+} from '../controller';
 import { KeyboardInput } from '../input';
 
 type Block = readonly [number, number, BlockType];
@@ -140,6 +146,132 @@ describe('running and jumping', () => {
   });
 });
 
+describe('fast fall', () => {
+  const airborne = (): PlayerState => {
+    const player = createPlayer(2.5, 15);
+    player.grounded = false;
+    return player;
+  };
+
+  it('drops quickly as soon as down is pressed, even while rising', () => {
+    const player = airborne();
+    player.vy = 10;
+    run(player, world(), 1, { climb: -1 });
+    expect(player.vy).toBeLessThanOrEqual(-20);
+    run(player, world(), 70, { climb: -1 });
+    expect(player.vy).toBeGreaterThanOrEqual(-45);
+  });
+
+  it('reaches a higher top speed than a normal fall and lands safely', () => {
+    const level = world();
+    const player = createPlayer(2.5, 18);
+    player.grounded = false;
+    let fastest = 0;
+    for (let tick = 0; tick < 120; tick += 1) {
+      run(player, level, 1, { climb: -1 });
+      fastest = Math.min(fastest, player.vy);
+    }
+    expect(fastest).toBeLessThan(-32);
+    expect(player.y).toBe(1);
+  });
+
+  it('does not cancel a jump made while down is held', () => {
+    const level = world();
+    const player = createPlayer(2.5, 1);
+    run(player, level, 20, { climb: -1, jumpPressed: true });
+    expect(player.vy).toBeGreaterThan(0);
+    // Pressing down again dives.
+    run(player, level, 1, { jumpHeld: true });
+    run(player, level, 1, { climb: -1, jumpHeld: true });
+    expect(player.vy).toBeLessThanOrEqual(-20);
+  });
+
+  it('does not cancel a bounce while down is held', () => {
+    const player = airborne();
+    launch(player, 20);
+    run(player, world(), 10, { climb: -1 });
+    expect(player.vy).toBeGreaterThan(0);
+  });
+});
+
+describe('bunny hopping', () => {
+  const RIGHT = { move: 1, jumpHeld: true } as const;
+
+  /** Jumps, then runs until the player is back on the ground. */
+  function hop(player: PlayerState, level: LevelWorld): void {
+    run(player, level, 1, { ...RIGHT, jumpPressed: true });
+    while (!player.grounded) run(player, level, 1, RIGHT);
+  }
+
+  function chain(level: LevelWorld, jumps: number): PlayerState {
+    const player = createPlayer(2.5, 1);
+    for (let jump = 0; jump < jumps; jump += 1) hop(player, level);
+    return player;
+  }
+
+  it('adds a little speed for each jump made on landing, up to five', () => {
+    const level = world();
+    expect(chain(level, 1).hops).toBe(0);
+    expect(chain(level, 3).hops).toBe(2);
+    const player = chain(level, 9);
+    expect(player.hops).toBe(5);
+    expect(player.vx).toBeCloseTo(8 * 1.25, 5);
+  });
+
+  it('counts a jump pressed just before landing', () => {
+    const level = world();
+    const player = createPlayer(2.5, 1);
+    run(player, level, 1, { ...RIGHT, jumpPressed: true });
+    while (player.vy > 0 || player.y > 1.6) run(player, level, 1, RIGHT);
+    run(player, level, 1, { ...RIGHT, jumpPressed: true });
+    while (player.hops === 0 && player.y < 3) run(player, level, 1, RIGHT);
+    expect(player.hops).toBe(1);
+  });
+
+  it('ends the chain when the jump comes too late', () => {
+    const level = world();
+    const player = chain(level, 3);
+    run(player, level, 14, RIGHT);
+    expect(player.hops).toBe(0);
+    run(player, level, 1, { ...RIGHT, jumpPressed: true });
+    expect(player.hops).toBe(0);
+  });
+
+  it('gives nothing for mashing jump', () => {
+    const level = world();
+    const player = createPlayer(2.5, 1);
+    let most = 0;
+    for (let press = 0; press < 60; press += 1) {
+      run(player, level, 10, { ...RIGHT, jumpPressed: true });
+      most = Math.max(most, player.hops);
+    }
+    expect(most).toBe(0);
+  });
+
+  it.each([-1, 0] as const)('ends the chain when direction becomes %i', (move) => {
+    const level = world();
+    const player = chain(level, 4);
+    run(player, level, 1, { move });
+    expect(player.hops).toBe(0);
+    expect(Math.abs(player.vx)).toBe(move === 0 ? 0 : 8);
+  });
+
+  it('ends the chain at a wall', () => {
+    const player = chain(world(), 4);
+    const wall = world(column(Math.floor(player.x) + 2, 1, 10));
+    run(player, wall, 60, RIGHT);
+    expect(player.hops).toBe(0);
+  });
+
+  it('keeps boosted speed within the limit', () => {
+    const level = world();
+    const player = chain(level, 7);
+    const boosted = { speedMultiplier: 1.75, jumpSpeed: 16, wallJumpSpeed: 14 };
+    stepPlayer(player, { ...IDLE, move: 1 }, level, boosted);
+    expect(player.vx).toBe(16);
+  });
+});
+
 describe('dropping through platforms', () => {
   const stacked = (): LevelWorld =>
     world([
@@ -243,24 +375,68 @@ describe('walls', () => {
     expect(player.vy).toBeGreaterThan(13);
     expect(player.vx).toBe(-8);
     // Steering stays locked briefly, then returns.
-    run(player, level, 10, { move: 1, jumpHeld: true });
+    run(player, level, 18, { move: 1, jumpHeld: true });
     expect(player.vx).toBe(-8);
-    run(player, level, 8, { move: 1, jumpHeld: true });
+    run(player, level, 6, { move: 1, jumpHeld: true });
     expect(player.vx).toBe(8);
   });
 
-  it('cannot jump twice from the same side before landing', () => {
+  it('jumps again from the same wall while held into it', () => {
+    const level = world(column(6, 1, 18));
+    const player = createPlayer(5.65, 4);
+    player.grounded = false;
+    run(player, level, 2, { move: 1 });
+    for (let jump = 0; jump < 3; jump += 1) {
+      const height = player.y;
+      run(player, level, 1, { move: 1, jumpPressed: true });
+      expect(player.vx).toBe(-8);
+      expect(player.vy).toBeGreaterThan(13);
+      run(player, level, 50, { move: 1, jumpHeld: true });
+      expect(player.x).toBeCloseTo(5.65, 5);
+      expect(player.y).toBeGreaterThan(height);
+    }
+  });
+
+  it('ignores a second press while still leaving the wall', () => {
     const level = world(column(6, 1, 18));
     const player = createPlayer(5.65, 8);
     player.grounded = false;
     run(player, level, 2, { move: 1 });
     run(player, level, 1, { move: 1, jumpPressed: true });
-    // Return to the wall and try again.
-    run(player, level, 40, { move: 1, jumpHeld: true });
-    expect(player.x).toBeCloseTo(5.65, 5);
-    const falling = player.vy;
+    run(player, level, 3, { move: 1, jumpHeld: true });
+    const rising = player.vy;
     run(player, level, 1, { move: 1, jumpPressed: true });
-    expect(player.vy).toBeLessThanOrEqual(falling);
+    expect(player.vy).toBeLessThan(rising);
+  });
+
+  it.each([
+    [0.25, -8],
+    [0.4, 0],
+  ])('from a gap of %f gives sideways speed %f', (gap, speed) => {
+    const player = createPlayer(5.65 - gap, 8);
+    player.grounded = false;
+    run(player, world(column(6, 1, 18)), 1, { jumpPressed: true });
+    expect(player.vx).toBe(speed);
+  });
+
+  it.each([
+    [16, true],
+    [30, false],
+  ])('%i steps after moving away, jumping works: %s', (ticks, allowed) => {
+    const level = world(column(6, 1, 18));
+    const player = createPlayer(5.65, 12);
+    player.grounded = false;
+    run(player, level, 2, { move: 1 });
+    run(player, level, ticks, { move: -1 });
+    run(player, level, 1, { move: -1, jumpPressed: true });
+    expect(player.vy > 13).toBe(allowed);
+  });
+
+  it('does not slide without touching the wall', () => {
+    const player = createPlayer(5.4, 12);
+    player.grounded = false;
+    run(player, world(column(6, 1, 18)), 30);
+    expect(player.vy).toBeLessThan(-3);
   });
 
   it('can jump between facing walls', () => {
@@ -339,10 +515,24 @@ describe('keyboard input', () => {
     input.press('Space');
     input.release('Space');
     expect(input.takeTick()).toMatchObject({ jumpPressed: true, jumpHeld: true });
-    input.press('ArrowLeft');
-    expect(input.takeTick().move).toBe(0);
     input.clear();
     expect(input.takeTick().move).toBe(0);
+  });
+
+  it('pivots to the latest direction while the other key is still held', () => {
+    const input = new KeyboardInput();
+    input.press('KeyD');
+    input.press('KeyA');
+    expect(input.takeTick().move).toBe(1);
+    // A repeated report of a held key does not make it the latest.
+    input.press('KeyD');
+    expect(input.takeTick().move).toBe(1);
+    input.release('KeyA');
+    expect(input.takeTick().move).toBe(-1);
+    input.press('ArrowLeft');
+    expect(input.takeTick().move).toBe(1);
+    input.release('KeyD');
+    expect(input.takeTick().move).toBe(1);
   });
 
   it('sprints while either shift key is held', () => {

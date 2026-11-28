@@ -33,7 +33,11 @@ export class RunTracker {
   }
 
   startRun(seed: number): void {
-    if (this.runTicks > 0 && this.seed !== seed) this.previousSeed = this.seed;
+    // Seeds left without being played are forgotten, except when switching straight
+    // back to the previous one, which swaps the two.
+    if (seed !== this.seed && (this.runTicks > 0 || seed === this.previousSeed)) {
+      this.previousSeed = this.seed;
+    }
     this.startSeed = seed;
     this.seed = seed;
     this.level = 1;

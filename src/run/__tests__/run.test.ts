@@ -150,6 +150,20 @@ describe('run tracking', () => {
     expect(tracker).toMatchObject({ previousSeed: 9, level: 1, started: false });
   });
 
+  it('switches back and forth between the current and previous seed', () => {
+    const tracker = new RunTracker();
+    tracker.startRun(1);
+    tracker.start();
+    tracker.tick();
+    tracker.startRun(2);
+    expect(tracker).toMatchObject({ seed: 2, previousSeed: 1 });
+    tracker.startRun(1);
+    expect(tracker).toMatchObject({ seed: 1, previousSeed: 2 });
+    // A seed that was never played does not replace the previous one.
+    tracker.startRun(3);
+    expect(tracker).toMatchObject({ seed: 3, previousSeed: 2 });
+  });
+
   it('validates entered seeds', () => {
     expect(parseSeed(' 4294967295 ')).toBe(4294967295);
     for (const text of ['', '-1', '1.5', '4294967296', 'abc', '1e3']) {

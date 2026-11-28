@@ -214,9 +214,15 @@ export function ceilingLimit(
   return toY;
 }
 
-/** True when a wall is directly beside the player on the given side. */
-export function touchesWall(world: LevelWorld, x: number, y: number, side: -1 | 1): boolean {
-  const edge = x + side * (HALF_WIDTH + 0.02);
+/** True when a wall is beside the player, no further than `reach` from that side. */
+export function hasWallBeside(
+  world: LevelWorld,
+  x: number,
+  y: number,
+  side: -1 | 1,
+  reach: number
+): boolean {
+  const edge = x + side * (HALF_WIDTH + reach);
   return cellsIn(
     Math.min(edge, x),
     Math.max(edge, x),

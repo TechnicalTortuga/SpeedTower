@@ -14,6 +14,20 @@ export const RUN_SPEED = 8;
 export const SPRINT_MULTIPLIER = 1.33;
 export const GRAVITY = 45;
 export const MAX_FALL_SPEED = 32;
+/** Pressing down in the air falls at least this fast, up to the limit below. */
+export const FAST_FALL_SPEED = 20;
+export const MAX_FAST_FALL_SPEED = 45;
+
+/** A jump pressed within this time before or after landing continues a hop chain. */
+export const HOP_EARLY_SECONDS = 0.1;
+export const HOP_LATE_SECONDS = 0.08;
+/** A press this soon after another does not count, so mashing earns nothing. */
+export const HOP_PRESS_GAP_SECONDS = 0.3;
+/** Speed added by each chained hop. */
+export const HOP_SPEED_BONUS = 0.05;
+export const MAX_HOPS = 5;
+/** Ceiling on run speed when a boost and a hop chain combine. */
+export const MAX_RUN_SPEED = 16;
 
 /** Upward speed that peaks at the given height. */
 export const launchSpeed = (height: number): number => Math.sqrt(2 * GRAVITY * height);
@@ -35,7 +49,13 @@ export const WALL_SLIDE_SPEED = 3;
 export const WALL_JUMP_UP_SPEED = 14.5;
 export const WALL_JUMP_OUT_SPEED = 8;
 /** Time a wall jump carries the player outward before steering returns. */
-export const WALL_JUMP_LOCK_SECONDS = 0.12;
+export const WALL_JUMP_LOCK_SECONDS = 0.18;
+/** Gap to a wall that still allows a wall jump. */
+export const WALL_JUMP_REACH = 0.3;
+/** Time after leaving a wall that still allows a wall jump. */
+export const WALL_COYOTE_SECONDS = 0.15;
+/** Gap within which the player counts as touching a wall, as needed to slide. */
+export const WALL_TOUCH_REACH = 0.02;
 
 /** Largest rise a single step may follow up a ramp; a ramp's tall side is a wall. */
 export const MAX_RAMP_LIFT = 0.3;

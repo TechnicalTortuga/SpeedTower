@@ -23,6 +23,7 @@ const GAME_KEYS = new Set([
   'KeyQ',
   'KeyE',
   'KeyR',
+  'KeyL',
   'Escape',
 ]);
 
@@ -60,8 +61,7 @@ export class KeyboardInput {
     };
     const jumpPressed = this.takePress('Space');
     return {
-      // The camera looks inward, so increasing columns run toward the left of the screen.
-      move: axis(LEFT_KEYS, RIGHT_KEYS),
+      move: this.horizontalMove(),
       climb: axis(UP_KEYS, DOWN_KEYS),
       jumpPressed,
       // A tap shorter than one step still counts as held for the step that jumps.
@@ -70,6 +70,21 @@ export class KeyboardInput {
       useFirstSlot: this.takePress('KeyQ'),
       useSecondSlot: this.takePress('KeyE'),
     };
+  }
+
+  /**
+   * The most recently pressed direction wins, so a player can pivot before letting go
+   * of the other key. Releasing it returns to a direction that is still held.
+   */
+  private horizontalMove(): Direction {
+    let move: Direction = 0;
+    // Sets iterate in insertion order, so the latest press is applied last.
+    for (const key of this.held) {
+      // The camera looks inward, so increasing columns run toward the left of the screen.
+      if (LEFT_KEYS.includes(key)) move = 1;
+      else if (RIGHT_KEYS.includes(key)) move = -1;
+    }
+    return move;
   }
 
   /** Listens to the window and returns a function that detaches the listeners. */

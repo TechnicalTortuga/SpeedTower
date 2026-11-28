@@ -28,6 +28,7 @@ function formatOverall(overall: FastestTime | null): string {
 export interface HudModel {
   level: number;
   seed: number;
+  looping: boolean;
   levelMilliseconds: number;
   runMilliseconds: number;
   best: BestTimes;
@@ -37,6 +38,8 @@ export interface HudModel {
   slots: readonly (BoostKind | null)[];
   shield: boolean;
   invincibleSeconds: number;
+  /** Length of the current bunny hop chain. */
+  hops: number;
   effects: readonly { kind: BoostKind; seconds: number }[];
   /** Large centred notice, such as a loading message. */
   notice: string;
@@ -71,7 +74,7 @@ export class Hud {
       notice: element(this.root, 'hud-notice'),
     };
     element(this.root, 'hud-help').textContent =
-      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through · Q/E boosts · R reset · Esc pause · F3 stats';
+      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through / fast fall ·Q/E boosts · R reset · L loop seed · Esc pause · F3 stats';
   }
 
   update(model: HudModel): void {
@@ -79,7 +82,9 @@ export class Hud {
     this.set('run', `Run ${formatTime(model.runMilliseconds)}`);
     this.set(
       'level',
-      `Level ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}`
+      `Level ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}${
+        model.looping ? ' · Looping' : ''
+      }`
     );
     this.set('best', `This seed: ${formatBest(model.best)}`);
     this.set('overall', formatOverall(model.overall));
@@ -96,6 +101,7 @@ export class Hud {
       ...model.effects.map(
         (effect) => `${BOOST_NAMES[effect.kind]} ${effect.seconds.toFixed(1)}s`
       ),
+      ...(model.hops > 0 ? [`Hop ×${model.hops}`] : []),
     ];
     this.set('items', items.join('   '));
     this.set('notice', model.notice);
