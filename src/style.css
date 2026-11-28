@@ -94,6 +94,23 @@ body {
   font-size: 28px;
 }
 
+.debug-hud {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgb(8 12 14 / 70%);
+  color: #b8f5c8;
+  font: 12px/1.45 ui-monospace, Consolas, monospace;
+  pointer-events: none;
+}
+
+.debug-hud[hidden] {
+  display: none;
+}
+
 .pause-menu {
   position: fixed;
   inset: 0;

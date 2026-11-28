@@ -7,6 +7,7 @@ import { Game } from './run/game';
 import { LevelLoader } from './run/level_loader';
 import { RunStorage } from './run/storage';
 import { BLOCK_SIZE, CHUNK_HEIGHT, CIRCUMFERENCE, DEFAULT_SEED } from './shared/constants';
+import { DebugHud } from './ui/debug_hud';
 import { getCoreDimensions } from './world/generator';
 import { VoxelStage } from './world/stage';
 
@@ -29,6 +30,8 @@ function browserStorage(): Storage | null {
 }
 
 let game: Game | null = null;
+let debugHud: DebugHud | null = null;
+const input = new KeyboardInput();
 const view = createScene(container, {
   coreRadius: core.radius,
   coreHeight: core.height,
@@ -36,9 +39,29 @@ const view = createScene(container, {
     game?.frame(performance.now() / 1000, camera);
     updateSharedUniforms(elapsed, camera);
   },
+  onRendered: (renderMs) => {
+    const running = game;
+    if (!running) return;
+    if (input.takePress('F3')) debugHud?.toggle();
+    debugHud?.frame(
+      performance.now(),
+      { simulationMs: running.simulationMs, renderMs },
+      () => {
+        const { render, memory, programs } = view.renderer.info;
+        return {
+          renderer: {
+            drawCalls: render.calls,
+            triangles: render.triangles,
+            geometries: memory.geometries,
+            programs: programs?.length ?? 0,
+          },
+          game: running.metrics(),
+        };
+      }
+    );
+  },
 });
 
-const input = new KeyboardInput();
 const detachInput = input.attach(window);
 game = new Game({
   scene: view.scene,
@@ -48,6 +71,7 @@ game = new Game({
   storage: new RunStorage(browserStorage()),
   uiRoot: document.body,
 });
+debugHud = new DebugHud(document.body);
 
 /** Keys released while the page is unfocused never report it, so drop them and pause. */
 const suspend = (): void => {
@@ -70,6 +94,7 @@ if (import.meta.hot) {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     detachInput();
     game?.dispose();
+    debugHud?.dispose();
     assets.dispose();
     blockMaterial.dispose();
     view.dispose();

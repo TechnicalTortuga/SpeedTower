@@ -19,6 +19,7 @@ export interface MoveInput {
   jumpPressed: boolean;
   /** Releasing jump while rising shortens the jump. */
   jumpHeld: boolean;
+  sprint: boolean;
 }
 
 export interface MoveModifiers {
@@ -246,7 +247,11 @@ export function stepPlayer(
   const wall = updateWallContact(player, input, world);
 
   if (player.wallLock === 0) {
-    player.vx = input.move * tuning.RUN_SPEED * modifiers.speedMultiplier;
+    const multiplier = Math.max(
+      modifiers.speedMultiplier,
+      input.sprint ? tuning.SPRINT_MULTIPLIER : 1
+    );
+    player.vx = input.move * tuning.RUN_SPEED * multiplier;
   }
 
   tryJump(player, modifiers);

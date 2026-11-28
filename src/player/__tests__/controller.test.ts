@@ -20,7 +20,13 @@ const column = (x: number, from: number, to: number, type = BlockType.SOLID): Bl
 const row = (from: number, to: number, y: number, type = BlockType.SOLID): Block[] =>
   Array.from({ length: to - from + 1 }, (_, i) => [from + i, y, type]);
 
-const IDLE: MoveInput = { move: 0, climb: 0, jumpPressed: false, jumpHeld: false };
+const IDLE: MoveInput = {
+  move: 0,
+  climb: 0,
+  jumpPressed: false,
+  jumpHeld: false,
+  sprint: false,
+};
 
 /**
  * Runs the same input for several steps. A jump press counts only on the first step
@@ -57,6 +63,23 @@ describe('running and jumping', () => {
     expect(player.x).toBeCloseTo(10.5, 5);
     expect(player.y).toBe(1);
     expect(player.grounded).toBe(true);
+  });
+
+  it('sprints a third faster, on the ground and in the air', () => {
+    const level = world();
+    const player = createPlayer(2.5, 1);
+    run(player, level, 1, { move: 1, sprint: true });
+    expect(player.vx).toBeCloseTo(8 * 1.33, 5);
+    run(player, level, 1, { move: 1, sprint: true, jumpPressed: true });
+    expect(player.grounded).toBe(false);
+    expect(player.vx).toBeCloseTo(8 * 1.33, 5);
+  });
+
+  it('does not add sprint on top of a faster speed boost', () => {
+    const player = createPlayer(2.5, 1);
+    const boosted = { speedMultiplier: 1.75, jumpSpeed: 1, wallJumpSpeed: 1 };
+    stepPlayer(player, { ...IDLE, move: 1, sprint: true }, world(), boosted);
+    expect(player.vx).toBeCloseTo(14, 5);
   });
 
   it('jumps a little over three blocks and lands again', () => {
@@ -320,6 +343,16 @@ describe('keyboard input', () => {
     expect(input.takeTick().move).toBe(0);
     input.clear();
     expect(input.takeTick().move).toBe(0);
+  });
+
+  it('sprints while either shift key is held', () => {
+    const input = new KeyboardInput();
+    for (const key of ['ShiftLeft', 'ShiftRight']) {
+      input.press(key);
+      expect(input.takeTick().sprint).toBe(true);
+      input.release(key);
+      expect(input.takeTick().sprint).toBe(false);
+    }
   });
 
   it('ignores unrelated keys', () => {

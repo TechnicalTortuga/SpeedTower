@@ -19,5 +19,7 @@ export type LevelResponse =
       depth: number;
       voxels: Uint8Array;
       entities: EntitySpawn[];
+      /** Time spent generating, including any seeds that had no route. */
+      generationMs: number;
     }
   | { requestId: number; ok: false; message: string };

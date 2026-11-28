@@ -71,7 +71,7 @@ export class Hud {
       notice: element(this.root, 'hud-notice'),
     };
     element(this.root, 'hud-help').textContent =
-      'A/D move · Space jump (hold for height, also off walls) · W/S climb · S drop through · Q/E boosts · R reset · Esc pause';
+      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through · Q/E boosts · R reset · Esc pause · F3 stats';
   }
 
   update(model: HudModel): void {

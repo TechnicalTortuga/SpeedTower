@@ -9,7 +9,7 @@ export type HazardResult = 'ignored' | 'absorbed' | 'lethal';
 const LOOT: readonly ChestLoot[] = ['speed', 'jump', 'shield'];
 
 export const BOOST_SECONDS = 5;
-const SPEED_MULTIPLIER = 2;
+const SPEED_MULTIPLIER = 1.75;
 const BOOSTED_JUMP_SPEED = launchSpeed(6);
 const BOOSTED_WALL_JUMP_SPEED = launchSpeed(4.5);
 /** Invincibility after the shield breaks. */

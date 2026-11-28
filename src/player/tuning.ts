@@ -10,6 +10,8 @@ export const PLAYER_HEIGHT = 1.6;
 
 /** Ground and air speed; the player reaches it instantly in both. */
 export const RUN_SPEED = 8;
+/** Run speed multiplier while sprinting. A speed boost replaces it rather than adding. */
+export const SPRINT_MULTIPLIER = 1.33;
 export const GRAVITY = 45;
 export const MAX_FALL_SPEED = 32;
 

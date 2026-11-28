@@ -9,11 +9,16 @@ const LEFT_KEYS = ['KeyA', 'ArrowLeft'];
 const RIGHT_KEYS = ['KeyD', 'ArrowRight'];
 const UP_KEYS = ['KeyW', 'ArrowUp'];
 const DOWN_KEYS = ['KeyS', 'ArrowDown'];
+const SPRINT_KEYS = ['ShiftLeft', 'ShiftRight'];
+/** Keys that still work while a menu control has focus. */
+const GLOBAL_KEYS = new Set(['Escape', 'F3']);
 const GAME_KEYS = new Set([
   ...LEFT_KEYS,
   ...RIGHT_KEYS,
   ...UP_KEYS,
   ...DOWN_KEYS,
+  ...SPRINT_KEYS,
+  'F3',
   'Space',
   'KeyQ',
   'KeyE',
@@ -61,6 +66,7 @@ export class KeyboardInput {
       jumpPressed,
       // A tap shorter than one step still counts as held for the step that jumps.
       jumpHeld: jumpPressed || this.held.has('Space'),
+      sprint: SPRINT_KEYS.some((key) => this.held.has(key)),
       useFirstSlot: this.takePress('KeyQ'),
       useSecondSlot: this.takePress('KeyE'),
     };
@@ -72,7 +78,7 @@ export class KeyboardInput {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const inMenu =
         event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement;
-      if (inMenu && event.code !== 'Escape') return;
+      if (inMenu && !GLOBAL_KEYS.has(event.code)) return;
       if (event.repeat) {
         if (GAME_KEYS.has(event.code)) event.preventDefault();
         return;

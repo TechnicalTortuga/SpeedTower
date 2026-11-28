@@ -4,6 +4,7 @@ import { TICK_SECONDS } from '../player/tuning';
 import { FollowCamera } from '../rendering/follow_camera';
 import { LevelView, type LevelAssets } from '../rendering/level_view';
 import { PlayerView } from '../rendering/player_view';
+import type { GameMetrics } from '../ui/debug_hud';
 import { formatTime, Hud } from '../ui/hud';
 import { PauseMenu } from '../ui/pause_menu';
 import type { Level, LevelLoader } from './level_loader';
@@ -56,6 +57,9 @@ export class Game {
   private accumulator = 0;
   private previous = { x: 0, y: 0 };
   private message = '';
+  private swapMs: number | null = null;
+  /** Time the latest frame spent running simulation steps. */
+  simulationMs = 0;
 
   constructor(private readonly dependencies: GameDependencies) {
     this.hud = new Hud(dependencies.uiRoot);
@@ -128,8 +132,41 @@ export class Game {
     if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
     if (this.state === 'waiting' && this.upcoming) this.advance();
 
+    const startedAt = performance.now();
     if (this.state === 'playing') this.simulate(Math.min(elapsed, MAX_FRAME_SECONDS));
+    this.simulationMs = performance.now() - startedAt;
     this.draw(camera, elapsed);
+  }
+
+  /** Level sizes and preparation timings for the performance panel. */
+  metrics(): GameMetrics {
+    const active = this.active;
+    const mesh = active?.view.stats;
+    const pending = this.upcoming?.view.stats;
+    return {
+      level:
+        active && mesh
+          ? {
+              width: active.level.stage.width,
+              height: active.level.stage.height,
+              depth: active.level.stage.depth,
+              mapBytes: active.level.stage.voxels.byteLength,
+              generationMs: active.level.generationMs,
+              meshBytes: mesh.meshBytes,
+              meshBuildMs: mesh.buildMs,
+              worstMeshStepMs: mesh.worstStepMs,
+            }
+          : null,
+      next:
+        this.state === 'failed'
+          ? 'failed'
+          : !pending
+            ? 'generating'
+            : pending.stepsDone < pending.steps
+              ? `mesh ${pending.stepsDone}/${pending.steps}`
+              : 'ready',
+      swapMs: this.swapMs,
+    };
   }
 
   dispose(): void {
@@ -210,12 +247,14 @@ export class Game {
   private advance(): void {
     const next = this.upcoming;
     if (!next) return;
+    const startedAt = performance.now();
     this.upcoming = null;
     next.view.finish();
     this.tracker.beginNextLevel(next.level.seed);
     this.install(next);
     this.state = 'playing';
     this.prepareNext();
+    this.swapMs = performance.now() - startedAt;
   }
 
   private beginRun(level: Level): void {

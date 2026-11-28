@@ -125,6 +125,24 @@ export function materialSamples(assets: LevelAssets): THREE.Group {
   return group;
 }
 
+export interface MeshStats {
+  stepsDone: number;
+  steps: number;
+  /** Time spent building so far, and the longest single step. */
+  buildMs: number;
+  worstStepMs: number;
+  /** Size of the vertex and index buffers this level owns. */
+  meshBytes: number;
+}
+
+function bufferBytes(geometry: THREE.BufferGeometry): number {
+  let bytes = geometry.getIndex()?.array.byteLength ?? 0;
+  for (const attribute of Object.values(geometry.attributes)) {
+    bytes += attribute.array.byteLength;
+  }
+  return bytes;
+}
+
 /**
  * Meshes of one level. Terrain that never changes is merged into chunks; blocks that
  * can disappear get their own mesh so hiding or restoring them costs nothing.
@@ -135,6 +153,9 @@ export class LevelView {
   private readonly removable = new Map<number, THREE.Object3D>();
   private readonly steps: (() => void)[] = [];
   private nextStep = 0;
+  private buildMs = 0;
+  private worstStepMs = 0;
+  private meshBytes = 0;
 
   constructor(stage: VoxelStage, assets: LevelAssets) {
     this.group.name = 'Level';
@@ -165,9 +186,29 @@ export class LevelView {
     return this.nextStep >= this.steps.length;
   }
 
+  get stats(): MeshStats {
+    return {
+      stepsDone: this.nextStep,
+      steps: this.steps.length,
+      buildMs: this.buildMs,
+      worstStepMs: this.worstStepMs,
+      meshBytes: this.meshBytes,
+    };
+  }
+
   buildStep(): void {
-    this.steps[this.nextStep]?.();
+    const step = this.steps[this.nextStep];
+    if (!step) return;
+    const startedAt = performance.now();
+    const layersBefore = this.layers.length;
+    step();
+    const elapsed = performance.now() - startedAt;
     this.nextStep += 1;
+    this.buildMs += elapsed;
+    this.worstStepMs = Math.max(this.worstStepMs, elapsed);
+    for (const layer of this.layers.slice(layersBefore)) {
+      this.meshBytes += bufferBytes(layer.mesh.geometry);
+    }
   }
 
   finish(): void {

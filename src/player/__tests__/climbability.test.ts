@@ -94,6 +94,7 @@ function canFinish(stage: VoxelStage, seed: number): boolean {
           climb: phase.climb ?? 0,
           jumpPressed,
           jumpHeld,
+          sprint: false,
           useFirstSlot: false,
           useSecondSlot: false,
         });

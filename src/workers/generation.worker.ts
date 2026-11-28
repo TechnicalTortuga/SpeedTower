@@ -9,6 +9,7 @@ const MAX_SEEDS = 16;
 function build(request: LevelRequest): LevelResponse {
   const { requestId, width, height } = request;
   let seed = request.seed;
+  const startedAt = performance.now();
 
   for (let attempt = 0; attempt < MAX_SEEDS; attempt += 1) {
     try {
@@ -22,6 +23,7 @@ function build(request: LevelRequest): LevelResponse {
         depth: stage.depth,
         voxels: stage.voxels,
         entities: stage.entities,
+        generationMs: performance.now() - startedAt,
       };
     } catch (error) {
       if (!(error instanceof StageGenerationError)) throw error;

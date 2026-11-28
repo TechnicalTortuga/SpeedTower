@@ -13,6 +13,7 @@ const IDLE: TickInput = {
   climb: 0,
   jumpPressed: false,
   jumpHeld: false,
+  sprint: false,
   useFirstSlot: false,
   useSecondSlot: false,
 };
@@ -54,7 +55,7 @@ describe('boost inventory', () => {
     expect(boosts.activate(0)).toBe('speed');
     expect(boosts.activate(1)).toBeNull();
     expect(boosts.slots[1]).toBe('speed');
-    expect(boosts.modifiers().speedMultiplier).toBe(2);
+    expect(boosts.modifiers().speedMultiplier).toBe(1.75);
     for (let tick = 0; tick < 600; tick += 1) boosts.tick(1 / 120);
     expect(boosts.modifiers().speedMultiplier).toBe(1);
   });

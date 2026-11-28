@@ -4,6 +4,7 @@ import { VoxelStage } from '../world/stage';
 export interface Level {
   seed: number;
   stage: VoxelStage;
+  generationMs: number;
 }
 
 export class LevelLoadError extends Error {
@@ -67,7 +68,7 @@ export class LevelLoader {
     const stage = new VoxelStage(0, response.width, response.height, response.depth);
     stage.voxels.set(response.voxels);
     stage.entities.push(...response.entities);
-    request.resolve({ seed: response.seed, stage });
+    request.resolve({ seed: response.seed, stage, generationMs: response.generationMs });
   }
 
   /** Stops the worker and rejects open requests; the next load starts a new one. */

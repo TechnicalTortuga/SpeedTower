@@ -13,6 +13,8 @@ export interface SceneOptions {
   coreHeight: number;
   /** Runs before each render and may move the camera. */
   onFrame?: (elapsed: number, camera: THREE.PerspectiveCamera) => void;
+  /** Runs after each render with the CPU time the render call took. */
+  onRendered?: (renderMs: number) => void;
 }
 
 /** Sets up the viewport: scene, camera, lights and the core tube. */
@@ -67,7 +69,9 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   const animate = (): void => {
     frameId = requestAnimationFrame(animate);
     options.onFrame?.((performance.now() - startedAt) / 1000, camera);
+    const renderStartedAt = performance.now();
     renderer.render(scene, camera);
+    options.onRendered?.(performance.now() - renderStartedAt);
   };
 
   const start = (): void => {
