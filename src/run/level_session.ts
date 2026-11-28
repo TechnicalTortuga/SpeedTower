@@ -2,12 +2,18 @@ import { BoostInventory, chestLoot, type BoostKind, type ChestLoot } from '../bo
 import { cellsIn, LevelWorld } from '../player/collision';
 import { createPlayer, launch, stepPlayer, type PlayerState } from '../player/controller';
 import type { TickInput } from '../player/input';
-import { PAD_SPEED, PLAYER_HEIGHT, PLAYER_WIDTH, TICK_SECONDS } from '../player/tuning';
+import {
+  launchSpeed,
+  PAD_SPEED,
+  PLAYER_HEIGHT,
+  PLAYER_WIDTH,
+  TICK_SECONDS,
+} from '../player/tuning';
 import { BlockType } from '../world/block_types';
 import type { VoxelStage } from '../world/stage';
 
 /** Upward kick that carries the player off a hazard when the shield breaks. */
-const SHIELD_RECOIL_SPEED = 9;
+const SHIELD_RECOIL_SPEED = launchSpeed(1.7);
 /** Spikes are narrower and shorter than their cell. */
 const SPIKE_INSET = 0.15;
 const SPIKE_HEIGHT = 0.6;

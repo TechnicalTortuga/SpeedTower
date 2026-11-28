@@ -1,5 +1,5 @@
 import type { BoostKind } from '../boosts/inventory';
-import type { BestTimes } from '../run/storage';
+import type { BestTimes, FastestTime } from '../run/storage';
 
 const BOOST_NAMES: Record<BoostKind, string> = { speed: 'Speed', jump: 'Jump' };
 const TOAST_MILLISECONDS = 2200;
@@ -20,15 +20,23 @@ export function formatBest(times: BestTimes): string {
   return `Best ${parts.join(' · ') || '—'}`;
 }
 
+function formatOverall(overall: FastestTime | null): string {
+  if (!overall) return 'All-time best —';
+  return `All-time best ${formatTime(overall.milliseconds)} (seed ${overall.seed})`;
+}
+
 export interface HudModel {
   level: number;
   seed: number;
   levelMilliseconds: number;
   runMilliseconds: number;
   best: BestTimes;
+  /** Fastest clean level time of any seed. */
+  overall: FastestTime | null;
   height: number;
   slots: readonly (BoostKind | null)[];
   shield: boolean;
+  invincibleSeconds: number;
   effects: readonly { kind: BoostKind; seconds: number }[];
   /** Large centred notice, such as a loading message. */
   notice: string;
@@ -44,7 +52,7 @@ function element(parent: HTMLElement, className: string): HTMLDivElement {
 export class Hud {
   private readonly root: HTMLDivElement;
   private readonly fields: Record<
-    'time' | 'run' | 'level' | 'best' | 'items' | 'toast' | 'notice',
+    'time' | 'run' | 'level' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
     HTMLDivElement
   >;
   private toastTimer = 0;
@@ -57,12 +65,13 @@ export class Hud {
       run: element(timing, 'hud-line'),
       level: element(timing, 'hud-line'),
       best: element(timing, 'hud-line'),
+      overall: element(timing, 'hud-line'),
       items: element(this.root, 'hud-items'),
       toast: element(this.root, 'hud-toast'),
       notice: element(this.root, 'hud-notice'),
     };
     element(this.root, 'hud-help').textContent =
-      'A/D move · Space jump (also off walls) · W/S climb · Q/E boosts · R reset · Esc pause';
+      'A/D move · Space jump (hold for height, also off walls) · W/S climb · S drop through · Q/E boosts · R reset · Esc pause';
   }
 
   update(model: HudModel): void {
@@ -72,7 +81,8 @@ export class Hud {
       'level',
       `Level ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}`
     );
-    this.set('best', formatBest(model.best));
+    this.set('best', `This seed: ${formatBest(model.best)}`);
+    this.set('overall', formatOverall(model.overall));
 
     const slot = (key: string, kind: BoostKind | null | undefined): string =>
       `[${key}] ${kind ? BOOST_NAMES[kind] : '—'}`;
@@ -80,6 +90,9 @@ export class Hud {
       slot('Q', model.slots[0]),
       slot('E', model.slots[1]),
       model.shield ? 'Shield ready' : 'No shield',
+      ...(model.invincibleSeconds > 0
+        ? [`Invincible ${model.invincibleSeconds.toFixed(1)}s`]
+        : []),
       ...model.effects.map(
         (effect) => `${BOOST_NAMES[effect.kind]} ${effect.seconds.toFixed(1)}s`
       ),

@@ -20,44 +20,68 @@ const column = (x: number, from: number, to: number, type = BlockType.SOLID): Bl
 const row = (from: number, to: number, y: number, type = BlockType.SOLID): Block[] =>
   Array.from({ length: to - from + 1 }, (_, i) => [from + i, y, type]);
 
-const IDLE: MoveInput = { move: 0, climb: 0, jumpPressed: false };
+const IDLE: MoveInput = { move: 0, climb: 0, jumpPressed: false, jumpHeld: false };
 
-/** Runs the same input for several steps; a jump press counts only on the first. */
+/**
+ * Runs the same input for several steps. A jump press counts only on the first step
+ * and stays held unless `jumpHeld` says otherwise.
+ */
 function run(
   player: PlayerState,
   level: LevelWorld,
   ticks: number,
   input: Partial<MoveInput> = {}
 ): void {
+  const jumpHeld = input.jumpHeld ?? input.jumpPressed ?? false;
   for (let tick = 0; tick < ticks; tick += 1) {
     const jumpPressed = tick === 0 && (input.jumpPressed ?? false);
-    stepPlayer(player, { ...IDLE, ...input, jumpPressed }, level);
+    stepPlayer(player, { ...IDLE, ...input, jumpPressed, jumpHeld }, level);
   }
 }
 
-function apex(player: PlayerState, level: LevelWorld, input: Partial<MoveInput>): number {
+/** Highest point of a jump held for the given number of steps. */
+function apex(player: PlayerState, level: LevelWorld, heldTicks = 120): number {
   let highest = player.y;
   for (let tick = 0; tick < 120; tick += 1) {
-    stepPlayer(player, { ...IDLE, ...input, jumpPressed: tick === 0 }, level);
+    const input = { ...IDLE, jumpPressed: tick === 0, jumpHeld: tick < heldTicks };
+    stepPlayer(player, input, level);
     highest = Math.max(highest, player.y);
   }
   return highest;
 }
 
 describe('running and jumping', () => {
-  it('stands on the floor and runs at six blocks per second', () => {
+  it('stands on the floor and runs at eight blocks per second', () => {
     const player = createPlayer(2.5, 1);
     run(player, world(), 120, { move: 1 });
-    expect(player.x).toBeCloseTo(8.5, 5);
+    expect(player.x).toBeCloseTo(10.5, 5);
     expect(player.y).toBe(1);
     expect(player.grounded).toBe(true);
   });
 
-  it('jumps a little over two blocks and lands again', () => {
+  it('jumps a little over three blocks and lands again', () => {
     const player = createPlayer(2.5, 1);
-    expect(apex(player, world(), {}) - 1).toBeCloseTo(2.08, 1);
+    expect(apex(player, world()) - 1).toBeCloseTo(3.125, 2);
     expect(player.y).toBe(1);
     expect(player.grounded).toBe(true);
+  });
+
+  it('hops lower when jump is released early', () => {
+    const tap = apex(createPlayer(2.5, 1), world(), 1) - 1;
+    const short = apex(createPlayer(2.5, 1), world(), 12) - 1;
+    expect(tap).toBeLessThan(1);
+    expect(short).toBeGreaterThan(tap);
+    expect(short).toBeLessThan(2.5);
+  });
+
+  it('changes direction instantly in the air', () => {
+    const level = world();
+    const player = createPlayer(8.5, 1);
+    run(player, level, 10, { move: 1, jumpPressed: true });
+    run(player, level, 1, { move: -1, jumpHeld: true });
+    expect(player.vx).toBe(-8);
+    run(player, level, 1, { jumpHeld: true });
+    expect(player.vx).toBe(0);
   });
 
   it('stops at walls without entering them', () => {
@@ -81,7 +105,7 @@ describe('running and jumping', () => {
 
   it('hits solid ceilings', () => {
     const player = createPlayer(2.5, 1);
-    expect(apex(player, world(row(1, 3, 3)), {})).toBeCloseTo(3 - 1.6, 5);
+    expect(apex(player, world(row(1, 3, 3)))).toBeCloseTo(3 - 1.6, 5);
   });
 
   it('still jumps just after walking off a ledge', () => {
@@ -89,7 +113,47 @@ describe('running and jumping', () => {
     const player = createPlayer(3.5, 6);
     while (player.grounded) run(player, level, 1, { move: 1 });
     run(player, level, 1, { move: 1, jumpPressed: true });
-    expect(player.vy).toBeGreaterThan(9);
+    expect(player.vy).toBeGreaterThan(14);
+  });
+});
+
+describe('dropping through platforms', () => {
+  const stacked = (): LevelWorld =>
+    world([
+      ...row(1, 4, 6, BlockType.ONE_WAY_PLATFORM),
+      ...row(1, 4, 3, BlockType.ONE_WAY_PLATFORM),
+    ]);
+
+  it('falls to the next platform after a tap of down', () => {
+    const level = stacked();
+    const player = createPlayer(2.5, 7);
+    run(player, level, 1, { climb: -1 });
+    run(player, level, 120);
+    expect(player.y).toBe(4);
+  });
+
+  it('falls through every platform while down is held', () => {
+    const player = createPlayer(2.5, 7);
+    run(player, stacked(), 120, { climb: -1 });
+    expect(player.y).toBe(1);
+    expect(player.grounded).toBe(true);
+  });
+
+  it('stays on solid ground', () => {
+    const player = createPlayer(2.5, 4);
+    run(player, world(row(1, 4, 3)), 60, { climb: -1 });
+    expect(player.y).toBe(4);
+  });
+
+  it('climbs down a ladder below instead of falling', () => {
+    const level = world([
+      ...row(3, 4, 6, BlockType.ONE_WAY_PLATFORM),
+      ...column(2, 1, 6, BlockType.VINES),
+    ]);
+    const player = createPlayer(2.5, 7);
+    run(player, level, 10, { climb: -1 });
+    expect(player.climbing).toBe(true);
+    expect(player.y).toBeCloseTo(7 - 14 / 12, 1);
   });
 });
 
@@ -104,7 +168,7 @@ describe('ladders', () => {
     const level = world(blocks);
     const player = createPlayer(5.5, 1);
     run(player, level, 30, { climb: 1 });
-    expect(player.y - 1).toBeCloseTo(2.5, 1);
+    expect(player.y - 1).toBeCloseTo(3.5, 1);
     run(player, level, 120, { climb: 1 });
     expect(player.y).toBe(7);
     expect(player.climbing).toBe(true);
@@ -114,7 +178,7 @@ describe('ladders', () => {
     const level = world(blocks);
     const player = createPlayer(5.5, 1);
     run(player, level, 120, { climb: 1 });
-    run(player, level, 90, { move: 1 });
+    run(player, level, 40, { move: 1 });
     expect(player.y).toBe(6);
     expect(player.x).toBeGreaterThan(6.5);
     expect(player.grounded).toBe(true);
@@ -131,10 +195,10 @@ describe('ladders', () => {
   it('can be jumped off while holding up', () => {
     const level = world(column(5, 1, 6, BlockType.VINES));
     const player = createPlayer(5.5, 1);
-    run(player, level, 30, { climb: 1 });
+    run(player, level, 20, { climb: 1 });
     run(player, level, 5, { climb: 1, jumpPressed: true });
     expect(player.climbing).toBe(false);
-    expect(player.vy).toBeGreaterThan(8);
+    expect(player.vy).toBeGreaterThan(14);
   });
 });
 
@@ -152,9 +216,41 @@ describe('walls', () => {
     const player = createPlayer(5.65, 8);
     player.grounded = false;
     run(player, level, 5, { move: 1 });
-    run(player, level, 1, { jumpPressed: true });
-    expect(player.vy).toBeGreaterThan(9);
-    expect(player.vx).toBeLessThan(-6);
+    run(player, level, 1, { move: 1, jumpPressed: true });
+    expect(player.vy).toBeGreaterThan(13);
+    expect(player.vx).toBe(-8);
+    // Steering stays locked briefly, then returns.
+    run(player, level, 10, { move: 1, jumpHeld: true });
+    expect(player.vx).toBe(-8);
+    run(player, level, 8, { move: 1, jumpHeld: true });
+    expect(player.vx).toBe(8);
+  });
+
+  it('cannot jump twice from the same side before landing', () => {
+    const level = world(column(6, 1, 18));
+    const player = createPlayer(5.65, 8);
+    player.grounded = false;
+    run(player, level, 2, { move: 1 });
+    run(player, level, 1, { move: 1, jumpPressed: true });
+    // Return to the wall and try again.
+    run(player, level, 40, { move: 1, jumpHeld: true });
+    expect(player.x).toBeCloseTo(5.65, 5);
+    const falling = player.vy;
+    run(player, level, 1, { move: 1, jumpPressed: true });
+    expect(player.vy).toBeLessThanOrEqual(falling);
+  });
+
+  it('can jump between facing walls', () => {
+    const level = world([...column(3, 1, 18), ...column(6, 1, 18)]);
+    const player = createPlayer(5.65, 8);
+    player.grounded = false;
+    run(player, level, 2, { move: 1 });
+    run(player, level, 1, { move: 1, jumpPressed: true });
+    run(player, level, 30, { move: -1, jumpHeld: true });
+    expect(player.x).toBeCloseTo(4.35, 5);
+    run(player, level, 1, { move: -1, jumpPressed: true });
+    expect(player.vx).toBe(8);
+    expect(player.vy).toBeGreaterThan(13);
   });
 
   it('cannot jump in open air', () => {
@@ -212,9 +308,14 @@ describe('keyboard input', () => {
     const input = new KeyboardInput();
     input.press('KeyD');
     input.press('Space');
-    expect(input.takeTick()).toMatchObject({ move: -1, jumpPressed: true });
+    expect(input.takeTick()).toMatchObject({ move: -1, jumpPressed: true, jumpHeld: true });
     input.press('Space');
-    expect(input.takeTick()).toMatchObject({ move: -1, jumpPressed: false });
+    expect(input.takeTick()).toMatchObject({ move: -1, jumpPressed: false, jumpHeld: true });
+    input.release('Space');
+    expect(input.takeTick().jumpHeld).toBe(false);
+    input.press('Space');
+    input.release('Space');
+    expect(input.takeTick()).toMatchObject({ jumpPressed: true, jumpHeld: true });
     input.press('ArrowLeft');
     expect(input.takeTick().move).toBe(0);
     input.clear();

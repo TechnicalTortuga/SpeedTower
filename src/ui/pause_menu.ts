@@ -1,6 +1,6 @@
 import { InvalidSeedError, parseSeed } from '../run/seeds';
-import type { BestTimes } from '../run/storage';
-import { formatBest } from './hud';
+import type { BestTimes, FastestTime } from '../run/storage';
+import { formatBest, formatTime } from './hud';
 
 export interface PauseActions {
   resume(): void;
@@ -20,6 +20,8 @@ export interface PauseModel {
   canResume: boolean;
   message: string;
   saved: readonly { seed: number; best: BestTimes }[];
+  /** Fastest clean level times of any seed, quickest first. */
+  fastest: readonly FastestTime[];
 }
 
 function create<K extends keyof HTMLElementTagNameMap>(
@@ -85,6 +87,7 @@ export class PauseMenu {
     savePrevious.disabled = previous === null;
 
     this.addSeedForm(panel);
+    this.addFastestList(panel, model.fastest);
     this.addSavedList(panel, model.saved);
     if (model.canResume) resume.focus();
   }
@@ -119,6 +122,20 @@ export class PauseMenu {
         error.textContent = failure.message;
       }
     });
+  }
+
+  private addFastestList(panel: HTMLElement, fastest: PauseModel['fastest']): void {
+    create(panel, 'h3', 'Fastest levels');
+    if (fastest.length === 0) {
+      create(panel, 'p', 'Finish a level without pausing to set a time.');
+      return;
+    }
+    const list = create(panel, 'ol');
+    for (const { seed, milliseconds } of fastest) {
+      const item = create(list, 'li');
+      create(item, 'span', `${formatTime(milliseconds)} — seed ${seed}`);
+      button(item, 'Play', () => this.actions.playSeed(seed));
+    }
   }
 
   private addSavedList(panel: HTMLElement, saved: PauseModel['saved']): void {

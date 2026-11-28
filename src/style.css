@@ -71,7 +71,8 @@ body {
   left: 50%;
   bottom: 8px;
   transform: translateX(-50%);
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 48px);
   font-size: 12px;
 }
 
@@ -169,7 +170,8 @@ body {
   min-width: 0;
 }
 
-.pause-panel ul {
+.pause-panel ul,
+.pause-panel ol {
   display: grid;
   gap: 6px;
   margin: 0;

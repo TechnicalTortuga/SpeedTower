@@ -14,9 +14,11 @@ export type Direction = -1 | 0 | 1;
 export interface MoveInput {
   /** Along increasing (+1) or decreasing (-1) columns. */
   move: Direction;
-  /** Up (+1) or down (-1) a ladder. */
+  /** Up (+1) or down (-1) a ladder; down also drops through one-way platforms. */
   climb: Direction;
   jumpPressed: boolean;
+  /** Releasing jump while rising shortens the jump. */
+  jumpHeld: boolean;
 }
 
 export interface MoveModifiers {
@@ -45,6 +47,12 @@ export interface PlayerState {
   wallTime: number;
   jumpBuffer: number;
   ladderDelay: number;
+  /** True while a jump can still be cut short. */
+  jumping: boolean;
+  /** Time left before steering returns after a wall jump. */
+  wallLock: number;
+  /** Wall side already jumped from since last landing or using the other side. */
+  usedWallSide: Direction;
 }
 
 export function createPlayer(x: number, y: number): PlayerState {
@@ -61,6 +69,9 @@ export function createPlayer(x: number, y: number): PlayerState {
     wallTime: 0,
     jumpBuffer: 0,
     ladderDelay: 0,
+    jumping: false,
+    wallLock: 0,
+    usedWallSide: 0,
   };
 }
 
@@ -70,6 +81,7 @@ export function launch(player: PlayerState, speed: number): void {
   player.grounded = false;
   player.climbing = false;
   player.coyoteTime = 0;
+  player.jumping = false;
 }
 
 function approach(value: number, target: number, step: number): number {
@@ -119,15 +131,22 @@ function tryJump(player: PlayerState, modifiers: MoveModifiers): void {
   if (player.climbing || player.grounded || player.coyoteTime > 0) {
     if (player.climbing) player.ladderDelay = tuning.LADDER_REGRAB_SECONDS;
     player.vy = modifiers.jumpSpeed;
-  } else if (player.wallTime > 0 && player.wallSide !== 0) {
+  } else if (
+    player.wallTime > 0 &&
+    player.wallSide !== 0 &&
+    player.wallSide !== player.usedWallSide
+  ) {
     player.vy = modifiers.wallJumpSpeed;
     player.vx = -player.wallSide * tuning.WALL_JUMP_OUT_SPEED;
     player.facing = -player.wallSide as -1 | 1;
     player.wallTime = 0;
+    player.wallLock = tuning.WALL_JUMP_LOCK_SECONDS;
+    player.usedWallSide = player.wallSide;
   } else {
     return;
   }
 
+  player.jumping = true;
   player.jumpBuffer = 0;
   player.coyoteTime = 0;
   player.grounded = false;
@@ -170,7 +189,8 @@ function moveFalling(
   player: PlayerState,
   world: LevelWorld,
   seconds: number,
-  sliding: boolean
+  sliding: boolean,
+  dropping: boolean
 ): void {
   const limit = sliding ? tuning.WALL_SLIDE_SPEED : tuning.MAX_FALL_SPEED;
   const before = Math.max(player.vy, -limit);
@@ -186,10 +206,11 @@ function moveFalling(
     return;
   }
 
-  let support = supportBelow(world, player.x, player.y, target, true);
+  let support = supportBelow(world, player.x, player.y, target, !dropping);
   if (!support && player.grounded) {
     // Stay attached while walking down a slope.
-    support = supportBelow(world, player.x, player.y, player.y - tuning.GROUND_SNAP, true);
+    const reach = player.y - tuning.GROUND_SNAP;
+    support = supportBelow(world, player.x, player.y, reach, !dropping);
   }
   player.grounded = support !== null;
   if (!support) {
@@ -214,18 +235,25 @@ export function stepPlayer(
     : Math.max(0, player.jumpBuffer - seconds);
   player.ladderDelay = Math.max(0, player.ladderDelay - seconds);
   player.wallTime = Math.max(0, player.wallTime - seconds);
+  player.wallLock = Math.max(0, player.wallLock - seconds);
   if (input.move !== 0) player.facing = input.move;
 
   updateLadderGrip(player, input, world);
+  if (player.grounded || player.climbing) {
+    player.wallLock = 0;
+    player.usedWallSide = 0;
+  }
   const wall = updateWallContact(player, input, world);
 
-  const targetSpeed = input.move * tuning.RUN_SPEED * modifiers.speedMultiplier;
-  player.vx =
-    player.grounded || player.climbing
-      ? targetSpeed
-      : approach(player.vx, targetSpeed, tuning.AIR_ACCELERATION * seconds);
+  if (player.wallLock === 0) {
+    player.vx = input.move * tuning.RUN_SPEED * modifiers.speedMultiplier;
+  }
 
   tryJump(player, modifiers);
+  if (player.jumping && !input.jumpHeld && player.vy > 0) {
+    player.vy *= tuning.JUMP_RELEASE_FACTOR;
+    player.jumping = false;
+  }
 
   if (player.climbing) {
     player.vy = input.climb * tuning.CLIMB_SPEED;
@@ -246,8 +274,10 @@ export function stepPlayer(
   if (player.climbing) {
     moveClimbing(player, world, seconds);
   } else {
-    moveFalling(player, world, seconds, wall !== 0 && input.move === wall && player.vy < 0);
+    const sliding = wall !== 0 && input.move === wall && player.vy < 0;
+    moveFalling(player, world, seconds, sliding, input.climb < 0);
   }
+  if (player.vy <= 0) player.jumping = false;
 
   player.coyoteTime = player.grounded
     ? tuning.COYOTE_SECONDS

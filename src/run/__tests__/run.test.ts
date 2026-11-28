@@ -12,6 +12,7 @@ const IDLE: TickInput = {
   move: 0,
   climb: 0,
   jumpPressed: false,
+  jumpHeld: false,
   useFirstSlot: false,
   useSecondSlot: false,
 };
@@ -53,7 +54,7 @@ describe('boost inventory', () => {
     expect(boosts.activate(0)).toBe('speed');
     expect(boosts.activate(1)).toBeNull();
     expect(boosts.slots[1]).toBe('speed');
-    expect(boosts.modifiers().speedMultiplier).toBe(1.5);
+    expect(boosts.modifiers().speedMultiplier).toBe(2);
     for (let tick = 0; tick < 600; tick += 1) boosts.tick(1 / 120);
     expect(boosts.modifiers().speedMultiplier).toBe(1);
   });
@@ -63,8 +64,10 @@ describe('boost inventory', () => {
     boosts.collect('shield');
     expect(boosts.collect('shield')).toBe(false);
     expect(boosts.hitHazard()).toBe('absorbed');
+    for (let tick = 0; tick < 359; tick += 1) boosts.tick(1 / 120);
     expect(boosts.hitHazard()).toBe('ignored');
-    for (let tick = 0; tick < 121; tick += 1) boosts.tick(1 / 120);
+    for (let tick = 0; tick < 2; tick += 1) boosts.tick(1 / 120);
+    expect(boosts.invincibleSeconds).toBe(0);
     expect(boosts.hitHazard()).toBe('lethal');
   });
 
@@ -104,7 +107,7 @@ describe('level session', () => {
       level.tick({ ...IDLE, move: level.player.y > 1 || level.player.x > 5.4 ? 0 : 1 });
       highest = Math.max(highest, level.player.y);
     }
-    expect(highest).toBeGreaterThan(4.5);
+    expect(highest).toBeGreaterThan(8);
   });
 
   it('completes at the exit portal', () => {
@@ -173,6 +176,31 @@ describe('storage', () => {
     expect(reloaded.bestTimes(1)).toEqual({ clean: 900, paused: 500 });
     reloaded.removeSeed(1);
     expect(reloaded.savedSeeds).toEqual([2]);
+  });
+
+  it('ranks clean times across seeds', () => {
+    const storage = new RunStorage(memory());
+    const record = (seed: number, milliseconds: number, paused = false) =>
+      storage.recordTime({ seed, milliseconds, paused });
+    expect(record(1, 900).isOverall).toBe(true);
+    expect(record(2, 950)).toMatchObject({ isBest: true, isOverall: false });
+    expect(record(3, 100, true).isOverall).toBe(false);
+    expect(record(2, 800).isOverall).toBe(true);
+    expect(storage.fastest(10)).toEqual([
+      { seed: 2, milliseconds: 800 },
+      { seed: 1, milliseconds: 900 },
+    ]);
+    expect(storage.fastest(1)).toHaveLength(1);
+  });
+
+  it('keeps saved seeds but not times from the previous version', () => {
+    const old = '{"saved":[5],"best":{"5":{"clean":10}}}';
+    const storage = new RunStorage({
+      getItem: (key) => (key === 'speedtower:v1' ? old : null),
+      setItem: () => {},
+    });
+    expect(storage.savedSeeds).toEqual([5]);
+    expect(storage.fastest(10)).toEqual([]);
   });
 
   it('discards malformed data', () => {

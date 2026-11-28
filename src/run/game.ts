@@ -14,6 +14,8 @@ import type { RunStorage } from './storage';
 
 /** Longest stall that is simulated afterwards; beyond it the game just loses time. */
 const MAX_FRAME_SECONDS = 0.25;
+/** Entries in the pause menu's list of fastest times. */
+const FASTEST_SHOWN = 10;
 
 type State = 'loading' | 'playing' | 'waiting' | 'paused' | 'failed';
 
@@ -180,7 +182,7 @@ export class Game {
         this.hud.toast('Cannot use that now');
         break;
       case 'shieldBroken':
-        this.hud.toast('Shield absorbed the spikes');
+        this.hud.toast('Shield broke — briefly invincible');
         break;
       case 'death':
         this.resetLevel('Spiked! Level reset');
@@ -193,8 +195,9 @@ export class Game {
 
   private completeLevel(): void {
     const result = this.tracker.completeLevel();
-    const { isBest, stored } = this.dependencies.storage.recordTime(result);
-    const notes = [isBest ? ' · New best!' : '', stored ? '' : ' (not saved)'].join('');
+    const { isBest, isOverall, stored } = this.dependencies.storage.recordTime(result);
+    const award = isOverall ? ' · New all-time best!' : isBest ? ' · New seed best!' : '';
+    const notes = `${award}${stored ? '' : ' (not saved)'}`;
     this.hud.toast(`Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`);
 
     if (this.upcoming) {
@@ -308,6 +311,7 @@ export class Game {
       canResume: this.state === 'paused',
       message: this.message,
       saved: storage.savedSeeds.map((seed) => ({ seed, best: storage.bestTimes(seed) })),
+      fastest: storage.fastest(FASTEST_SHOWN),
     });
   }
 
@@ -345,9 +349,11 @@ export class Game {
       levelMilliseconds: this.tracker.levelMilliseconds,
       runMilliseconds: this.tracker.runMilliseconds,
       best: this.dependencies.storage.bestTimes(this.tracker.seed),
+      overall: this.dependencies.storage.fastest(1)[0] ?? null,
       height: active?.session.player.y ?? 0,
       slots: active?.session.boosts.slots ?? [null, null],
       shield: active?.session.boosts.shield ?? false,
+      invincibleSeconds: active?.session.boosts.invincibleSeconds ?? 0,
       effects: (['speed', 'jump'] as const)
         .map((kind) => ({ kind, seconds: active?.session.boosts.remaining(kind) ?? 0 }))
         .filter((effect) => effect.seconds > 0),

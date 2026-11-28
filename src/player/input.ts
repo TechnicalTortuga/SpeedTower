@@ -53,11 +53,14 @@ export class KeyboardInput {
       const down = (keys: string[]): number => (keys.some((key) => this.held.has(key)) ? 1 : 0);
       return (down(positive) - down(negative)) as Direction;
     };
+    const jumpPressed = this.takePress('Space');
     return {
       // The camera looks inward, so increasing columns run toward the left of the screen.
       move: axis(LEFT_KEYS, RIGHT_KEYS),
       climb: axis(UP_KEYS, DOWN_KEYS),
-      jumpPressed: this.takePress('Space'),
+      jumpPressed,
+      // A tap shorter than one step still counts as held for the step that jumps.
+      jumpHeld: jumpPressed || this.held.has('Space'),
       useFirstSlot: this.takePress('KeyQ'),
       useSecondSlot: this.takePress('KeyE'),
     };

@@ -2,12 +2,19 @@ import type { LevelResult } from './run_tracker';
 import { isSeed } from './seeds';
 
 /** Bump the version when generation or movement changes make old times incomparable. */
-const STORAGE_KEY = 'speedtower:v1';
+const STORAGE_KEY = 'speedtower:v2';
+/** Earlier data whose saved seeds are still wanted, though its times are not. */
+const PREVIOUS_KEY = 'speedtower:v1';
 const MAX_SAVED_SEEDS = 50;
 
 export interface BestTimes {
   clean?: number;
   paused?: number;
+}
+
+export interface FastestTime {
+  seed: number;
+  milliseconds: number;
 }
 
 interface StoredData {
@@ -37,7 +44,7 @@ function parse(text: string | null): StoredData {
   if (Array.isArray(saved)) data.saved = saved.filter(isSeed).slice(0, MAX_SAVED_SEEDS);
   if (typeof best === 'object' && best !== null) {
     for (const [seed, times] of Object.entries(best)) {
-      if (typeof times !== 'object' || times === null) continue;
+      if (!isSeed(Number(seed)) || typeof times !== 'object' || times === null) continue;
       const { clean, paused } = times as BestTimes;
       data.best[seed] = {
         ...(isTime(clean) ? { clean } : {}),
@@ -54,15 +61,20 @@ function parse(text: string | null): StoredData {
  */
 export class RunStorage {
   private readonly data: StoredData;
+  /** Clean times across all seeds, fastest first; rebuilt after a new time. */
+  private ranking: FastestTime[] | null = null;
 
   constructor(private readonly store: KeyValueStore | null) {
-    let text: string | null = null;
+    let current: string | null = null;
+    let previous: string | null = null;
     try {
-      text = store?.getItem(STORAGE_KEY) ?? null;
+      current = store?.getItem(STORAGE_KEY) ?? null;
+      if (current === null) previous = store?.getItem(PREVIOUS_KEY) ?? null;
     } catch {
       // Storage can be blocked entirely; start empty.
     }
-    this.data = parse(text);
+    this.data =
+      current === null ? { saved: parse(previous).saved, best: {} } : parse(current);
   }
 
   get savedSeeds(): readonly number[] {
@@ -71,6 +83,16 @@ export class RunStorage {
 
   bestTimes(seed: number): BestTimes {
     return this.data.best[seed] ?? {};
+  }
+
+  /** The quickest unpaused level times of any seed. */
+  fastest(limit: number): readonly FastestTime[] {
+    this.ranking ??= Object.entries(this.data.best)
+      .flatMap(([seed, { clean }]) =>
+        clean === undefined ? [] : [{ seed: Number(seed), milliseconds: clean }]
+      )
+      .sort((a, b) => a.milliseconds - b.milliseconds);
+    return this.ranking.slice(0, limit);
   }
 
   /** Newest first; saving an existing seed moves it to the top. */
@@ -87,16 +109,23 @@ export class RunStorage {
     return this.write();
   }
 
-  /** Records a finished level and reports whether it is a new best in its category. */
-  recordTime(result: LevelResult): { isBest: boolean; stored: boolean } {
+  /**
+   * Records a finished level and reports whether it beat the seed's best in its
+   * category, and whether it is now the fastest clean time of any seed.
+   */
+  recordTime(result: LevelResult): { isBest: boolean; isOverall: boolean; stored: boolean } {
     const category = result.paused ? 'paused' : 'clean';
     const times = this.bestTimes(result.seed);
     const previous = times[category];
     if (previous !== undefined && previous <= result.milliseconds) {
-      return { isBest: false, stored: true };
+      return { isBest: false, isOverall: false, stored: true };
     }
+    const overall = this.fastest(1)[0];
+    const isOverall =
+      !result.paused && (!overall || result.milliseconds < overall.milliseconds);
     this.data.best[result.seed] = { ...times, [category]: result.milliseconds };
-    return { isBest: true, stored: this.write() };
+    this.ranking = null;
+    return { isBest: true, isOverall, stored: this.write() };
   }
 
   private write(): boolean {

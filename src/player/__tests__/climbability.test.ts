@@ -16,30 +16,44 @@ interface Phase {
   jump?: boolean;
 }
 
+interface Script {
+  phases: Phase[];
+  /** Steps the jump button stays down after the jump starts. */
+  holdTicks: number;
+}
+
 const SIDES = [-1, 1] as const;
 
-function buildScripts(): Phase[][] {
-  const scripts: Phase[][] = [];
+function buildScripts(): Script[] {
+  const scripts: Script[] = [];
+  const add = (holdTicks: number, ...phases: Phase[]): void => {
+    scripts.push({ phases, holdTicks });
+  };
   for (const side of SIDES) {
-    scripts.push([{ ticks: 20, move: side }], [{ ticks: 6, move: side }]);
-    scripts.push([{ ticks: 12, climb: side }]);
-    scripts.push([{ ticks: 24, climb: 1, move: side }]);
+    add(0, { ticks: 15, move: side });
+    add(0, { ticks: 5, move: side });
+    add(0, { ticks: 10, climb: side });
+    add(0, { ticks: 18, climb: 1, move: side });
   }
 
   const runUps: Phase[] = [
     { ticks: 0 },
-    ...SIDES.flatMap((move) => [6, 12].map((ticks) => ({ ticks, move }))),
+    ...SIDES.flatMap((move) => [4, 9].map((ticks) => ({ ticks, move }))),
   ];
-  for (const runUp of runUps) {
-    scripts.push([runUp, { ticks: 90, jump: true }]);
-    for (const move of SIDES) {
-      for (const delay of [0, 20, 40]) {
-        for (const hold of [15, 30, 50, 90, 160]) {
-          scripts.push([
-            runUp,
-            { ticks: delay, jump: true },
-            { ticks: hold, move, jump: delay === 0 },
-          ]);
+  // Full jumps first, then short hops for tight spaces.
+  for (const holdTicks of [120, 8]) {
+    for (const runUp of runUps) {
+      add(holdTicks, runUp, { ticks: 90, jump: true });
+      for (const move of SIDES) {
+        for (const delay of [0, 14, 28]) {
+          for (const walk of [10, 20, 35, 60, 120]) {
+            add(
+              holdTicks,
+              runUp,
+              { ticks: delay, jump: true },
+              { ticks: walk, move, jump: delay === 0 }
+            );
+          }
         }
       }
     }
@@ -67,15 +81,19 @@ function canFinish(stage: VoxelStage, seed: number): boolean {
       session.reset();
       Object.assign(session.player, from);
       let jumped = false;
+      let sinceJump = 0;
       let dead = false;
 
       const step = (phase: Phase): boolean => {
         const jumpPressed = (phase.jump ?? false) && !jumped;
         jumped ||= jumpPressed;
+        const jumpHeld = jumped && sinceJump < script.holdTicks;
+        if (jumped) sinceJump += 1;
         const events = session.tick({
           move: phase.move ?? 0,
           climb: phase.climb ?? 0,
           jumpPressed,
+          jumpHeld,
           useFirstSlot: false,
           useSecondSlot: false,
         });
@@ -83,7 +101,7 @@ function canFinish(stage: VoxelStage, seed: number): boolean {
         return events.some((event) => event.type === 'complete');
       };
 
-      for (const phase of script) {
+      for (const phase of script.phases) {
         for (let tick = 0; tick < phase.ticks && !dead; tick += 1) {
           if (step(phase)) return true;
         }
@@ -121,7 +139,7 @@ describe('generated towers with the real controller', () => {
     const stage = new VoxelStage(0, 24, 12, 2);
     for (let x = 0; x < stage.width; x += 1) stage.setVoxel(x, 0, 1, BlockType.SOLID);
     stage.addEntity(BlockType.PORTAL_START, 2, 1, 1);
-    stage.setVoxel(8, 6, 1, BlockType.PORTAL_EXIT);
+    stage.setVoxel(8, 8, 1, BlockType.PORTAL_EXIT);
     expect(canFinish(stage, 0)).toBe(false);
   }, 60_000);
 

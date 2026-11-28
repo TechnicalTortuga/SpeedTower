@@ -1,5 +1,5 @@
 import type { MoveModifiers } from '../player/controller';
-import { JUMP_SPEED, WALL_JUMP_UP_SPEED } from '../player/tuning';
+import { JUMP_SPEED, launchSpeed, WALL_JUMP_UP_SPEED } from '../player/tuning';
 import { PRNG } from '../world/prng';
 
 export type BoostKind = 'speed' | 'jump';
@@ -9,10 +9,11 @@ export type HazardResult = 'ignored' | 'absorbed' | 'lethal';
 const LOOT: readonly ChestLoot[] = ['speed', 'jump', 'shield'];
 
 export const BOOST_SECONDS = 5;
-const SPEED_MULTIPLIER = 1.5;
-const BOOSTED_JUMP_SPEED = 14;
-/** Time to get clear of a hazard after the shield breaks. */
-const SHIELD_GRACE_SECONDS = 1;
+const SPEED_MULTIPLIER = 2;
+const BOOSTED_JUMP_SPEED = launchSpeed(6);
+const BOOSTED_WALL_JUMP_SPEED = launchSpeed(4.5);
+/** Invincibility after the shield breaks. */
+const SHIELD_GRACE_SECONDS = 3;
 const EPSILON = 1e-6;
 
 /** The same chest in the same seed always holds the same item. */
@@ -54,6 +55,11 @@ export class BoostInventory {
     return this.active[kind];
   }
 
+  /** Seconds of invincibility left from a broken shield. */
+  get invincibleSeconds(): number {
+    return this.graceTime;
+  }
+
   hitHazard(): HazardResult {
     if (this.graceTime > 0) return 'ignored';
     if (!this.shield) return 'lethal';
@@ -74,7 +80,7 @@ export class BoostInventory {
     return {
       speedMultiplier: this.active.speed > 0 ? SPEED_MULTIPLIER : 1,
       jumpSpeed: jumping ? BOOSTED_JUMP_SPEED : JUMP_SPEED,
-      wallJumpSpeed: jumping ? BOOSTED_JUMP_SPEED : WALL_JUMP_UP_SPEED,
+      wallJumpSpeed: jumping ? BOOSTED_WALL_JUMP_SPEED : WALL_JUMP_UP_SPEED,
     };
   }
 
