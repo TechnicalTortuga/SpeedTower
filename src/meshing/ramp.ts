@@ -12,5 +12,8 @@ export function createRampBuilder(
   geometries: Parameters<typeof createCellModelBuilder>[0],
   mirrored = false
 ): CustomBlockBuilder {
-  return createCellModelBuilder(geometries, { mirrorX: mirrored });
+  return createCellModelBuilder(geometries, {
+    mirrorX: mirrored,
+    rotationYOffset: Math.PI / 2,
+  });
 }

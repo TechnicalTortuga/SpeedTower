@@ -7,6 +7,8 @@ const geometryCache = new Map<string, Promise<THREE.BufferGeometry[]>>();
 export interface CellModelOptions {
   /** Flip local X before placement; used for mirrored left/right variants. */
   mirrorX?: boolean;
+  /** Extra counter-clockwise rotation about Y, in radians, before placement. */
+  rotationYOffset?: number;
 }
 
 /** Loads and centre-pivots an OBJ once per URL, reusing it for every cell. */
@@ -45,7 +47,11 @@ export function createCellModelBuilder(
           cell.bottom - bounds.min.y * scale,
           Math.sin(angle) * cell.radius
         )
-        .multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2 - angle))
+        .multiply(
+          new THREE.Matrix4().makeRotationY(
+            Math.PI / 2 - angle + (options.rotationYOffset ?? 0)
+          )
+        )
         .multiply(
           new THREE.Matrix4().makeScale(options.mirrorX ? -scale : scale, scale, scale)
         );
