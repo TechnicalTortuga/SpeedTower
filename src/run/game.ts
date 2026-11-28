@@ -1,0 +1,362 @@
+import type * as THREE from 'three';
+import type { KeyboardInput } from '../player/input';
+import { TICK_SECONDS } from '../player/tuning';
+import { FollowCamera } from '../rendering/follow_camera';
+import { LevelView, type LevelAssets } from '../rendering/level_view';
+import { PlayerView } from '../rendering/player_view';
+import { formatTime, Hud } from '../ui/hud';
+import { PauseMenu } from '../ui/pause_menu';
+import type { Level, LevelLoader } from './level_loader';
+import { LevelSession, type LevelEvent } from './level_session';
+import { RunTracker } from './run_tracker';
+import { nextSeed, randomSeed } from './seeds';
+import type { RunStorage } from './storage';
+
+/** Longest stall that is simulated afterwards; beyond it the game just loses time. */
+const MAX_FRAME_SECONDS = 0.25;
+
+type State = 'loading' | 'playing' | 'waiting' | 'paused' | 'failed';
+
+interface PreparedLevel {
+  level: Level;
+  view: LevelView;
+}
+
+interface ActiveLevel extends PreparedLevel {
+  session: LevelSession;
+}
+
+export interface GameDependencies {
+  scene: THREE.Scene;
+  assets: LevelAssets;
+  loader: LevelLoader;
+  input: KeyboardInput;
+  storage: RunStorage;
+  uiRoot: HTMLElement;
+}
+
+/** Drives the run: fixed-step simulation, level transitions and menus. */
+export class Game {
+  private readonly tracker = new RunTracker();
+  private readonly camera = new FollowCamera();
+  private readonly playerView = new PlayerView();
+  private readonly hud: Hud;
+  private readonly menu: PauseMenu;
+  private state: State = 'loading';
+  private resumeState: 'playing' | 'waiting' = 'playing';
+  private active: ActiveLevel | null = null;
+  private upcoming: PreparedLevel | null = null;
+  /** First level of the run, kept so restarting is immediate. */
+  private firstLevel: Level | null = null;
+  /** Increases whenever a run is replaced, so late loads are ignored. */
+  private generation = 0;
+  private lastTime: number | null = null;
+  private accumulator = 0;
+  private previous = { x: 0, y: 0 };
+  private message = '';
+
+  constructor(private readonly dependencies: GameDependencies) {
+    this.hud = new Hud(dependencies.uiRoot);
+    this.menu = new PauseMenu(dependencies.uiRoot, {
+      resume: () => this.resume(),
+      resetLevel: () => {
+        this.resume();
+        this.resetLevel('Level reset');
+      },
+      restartRun: () => this.restartRun(),
+      newSeed: () => this.startRun(randomSeed()),
+      playSeed: (seed) => this.startRun(seed),
+      saveSeed: (seed) => {
+        const stored = this.dependencies.storage.saveSeed(seed);
+        this.message = stored
+          ? `Saved seed ${seed}.`
+          : `Seed ${seed} is kept until you close the page; browser storage is unavailable.`;
+        this.showMenu();
+      },
+      removeSeed: (seed) => {
+        this.dependencies.storage.removeSeed(seed);
+        this.message = `Removed seed ${seed}.`;
+        this.showMenu();
+      },
+    });
+    dependencies.scene.add(this.playerView.group);
+    this.playerView.group.visible = false;
+  }
+
+  startRun(seed: number): void {
+    const generation = this.discardUpcoming();
+    this.menu.hide();
+    this.blurMenu();
+    this.state = 'loading';
+    this.dependencies.loader.load(seed).then(
+      (level) => {
+        if (generation !== this.generation) return;
+        this.beginRun(level);
+        if (level.seed !== seed) {
+          this.hud.toast(`Seed ${seed} has no route; playing ${level.seed}`);
+        }
+      },
+      (error: unknown) => this.fail(generation, error)
+    );
+  }
+
+  pause(): void {
+    if (this.state !== 'playing' && this.state !== 'waiting') return;
+    this.resumeState = this.state;
+    this.state = 'paused';
+    this.tracker.pause();
+    this.dependencies.input.clear();
+    this.message = '';
+    this.showMenu();
+  }
+
+  /** Call once per rendered frame with a monotonic time in seconds. */
+  frame(time: number, camera: THREE.PerspectiveCamera): void {
+    const elapsed = this.lastTime === null ? 0 : time - this.lastTime;
+    this.lastTime = time;
+    const { input } = this.dependencies;
+
+    if (input.takePress('Escape')) {
+      if (this.state === 'paused') this.resume();
+      else this.pause();
+    }
+    if (input.takePress('KeyR') && this.state === 'playing') this.resetLevel('Level reset');
+
+    // Mesh the next level a piece at a time so the exit only has to swap it in.
+    if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
+    if (this.state === 'waiting' && this.upcoming) this.advance();
+
+    if (this.state === 'playing') this.simulate(Math.min(elapsed, MAX_FRAME_SECONDS));
+    this.draw(camera, elapsed);
+  }
+
+  dispose(): void {
+    this.discardUpcoming();
+    this.active?.view.dispose();
+    this.active = null;
+    this.playerView.dispose();
+    this.hud.dispose();
+    this.menu.dispose();
+    this.dependencies.loader.dispose();
+  }
+
+  private simulate(seconds: number): void {
+    const { input } = this.dependencies;
+    this.accumulator += seconds;
+
+    while (this.accumulator >= TICK_SECONDS && this.state === 'playing' && this.active) {
+      this.accumulator -= TICK_SECONDS;
+      const tickInput = input.takeTick();
+      if (
+        !this.tracker.started &&
+        (tickInput.move !== 0 || tickInput.climb !== 0 || tickInput.jumpPressed)
+      ) {
+        this.tracker.start();
+      }
+      const { session } = this.active;
+      this.previous = { x: session.player.x, y: session.player.y };
+      const events = session.tick(tickInput);
+      this.tracker.tick();
+      for (const event of events) this.handle(event);
+    }
+  }
+
+  private handle(event: LevelEvent): void {
+    switch (event.type) {
+      case 'chest':
+        this.hud.toast(
+          event.loot === 'shield' ? 'Shield collected' : `${event.loot} boost collected`
+        );
+        break;
+      case 'chestFull':
+        this.hud.toast(
+          event.loot === 'shield' ? 'Already shielded' : 'Boost slots full — use Q or E'
+        );
+        break;
+      case 'boost':
+        this.hud.toast(`${event.kind} boost!`);
+        break;
+      case 'boostRejected':
+        this.hud.toast('Cannot use that now');
+        break;
+      case 'shieldBroken':
+        this.hud.toast('Shield absorbed the spikes');
+        break;
+      case 'death':
+        this.resetLevel('Spiked! Level reset');
+        break;
+      case 'complete':
+        this.completeLevel();
+        break;
+    }
+  }
+
+  private completeLevel(): void {
+    const result = this.tracker.completeLevel();
+    const { isBest, stored } = this.dependencies.storage.recordTime(result);
+    const notes = [isBest ? ' · New best!' : '', stored ? '' : ' (not saved)'].join('');
+    this.hud.toast(`Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`);
+
+    if (this.upcoming) {
+      this.advance();
+    } else {
+      this.state = 'waiting';
+    }
+  }
+
+  private advance(): void {
+    const next = this.upcoming;
+    if (!next) return;
+    this.upcoming = null;
+    next.view.finish();
+    this.tracker.beginNextLevel(next.level.seed);
+    this.install(next);
+    this.state = 'playing';
+    this.prepareNext();
+  }
+
+  private beginRun(level: Level): void {
+    this.firstLevel = level;
+    const view = new LevelView(level.stage, this.dependencies.assets);
+    view.finish();
+    this.tracker.startRun(level.seed);
+    this.install({ level, view });
+    this.dependencies.input.clear();
+    this.accumulator = 0;
+    this.state = 'playing';
+    this.prepareNext();
+  }
+
+  private restartRun(): void {
+    const first = this.firstLevel;
+    if (!first) {
+      this.startRun(this.tracker.startSeed);
+      return;
+    }
+    this.discardUpcoming();
+    this.menu.hide();
+    this.blurMenu();
+    this.beginRun(first);
+  }
+
+  private install(prepared: PreparedLevel): void {
+    this.active?.view.dispose();
+    const session = new LevelSession(prepared.level.seed, prepared.level.stage);
+    this.active = { ...prepared, session };
+    this.dependencies.scene.add(prepared.view.group);
+    this.playerView.group.visible = true;
+    this.previous = { x: session.player.x, y: session.player.y };
+    this.camera.snap();
+  }
+
+  private prepareNext(): void {
+    const generation = this.generation;
+    this.dependencies.loader.load(nextSeed(this.tracker.seed)).then(
+      (level) => {
+        if (generation !== this.generation) return;
+        this.upcoming = { level, view: new LevelView(level.stage, this.dependencies.assets) };
+      },
+      (error: unknown) => this.fail(generation, error)
+    );
+  }
+
+  private discardUpcoming(): number {
+    this.upcoming?.view.dispose();
+    this.upcoming = null;
+    this.generation += 1;
+    return this.generation;
+  }
+
+  private resetLevel(message: string): void {
+    if (!this.active) return;
+    this.active.session.reset();
+    this.tracker.resetLevel();
+    const { x, y } = this.active.session.player;
+    this.previous = { x, y };
+    this.camera.snap();
+    this.hud.toast(message);
+  }
+
+  private resume(): void {
+    if (this.state !== 'paused') return;
+    this.state = this.resumeState;
+    this.menu.hide();
+    this.blurMenu();
+    this.dependencies.input.clear();
+    this.accumulator = 0;
+  }
+
+  private fail(generation: number, error: unknown): void {
+    if (generation !== this.generation) return;
+    console.error(error);
+    this.state = 'failed';
+    this.message = error instanceof Error ? error.message : 'The level could not be loaded.';
+    this.showMenu();
+  }
+
+  /** Returns keyboard focus to the game after a menu button was used. */
+  private blurMenu(): void {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  private showMenu(): void {
+    const { storage } = this.dependencies;
+    this.menu.show({
+      seed: this.tracker.seed,
+      startSeed: this.tracker.startSeed,
+      previousSeed: this.tracker.previousSeed,
+      canResume: this.state === 'paused',
+      message: this.message,
+      saved: storage.savedSeeds.map((seed) => ({ seed, best: storage.bestTimes(seed) })),
+    });
+  }
+
+  private draw(camera: THREE.PerspectiveCamera, elapsed: number): void {
+    const active = this.active;
+    if (!active) {
+      this.camera.update(camera, 0, 0, 1, elapsed);
+    } else {
+      const { session, view, level } = active;
+      const { player, boosts } = session;
+      const columns = level.stage.width;
+      // Blend between the last two steps so motion stays smooth at any refresh rate.
+      const blend = this.state === 'playing' ? this.accumulator / TICK_SECONDS : 1;
+      const x = this.previous.x + (player.x - this.previous.x) * blend;
+      const y = this.previous.y + (player.y - this.previous.y) * blend;
+
+      view.sync((key) => session.world.isRemoved(key));
+      this.playerView.update(
+        {
+          x,
+          y,
+          facing: player.facing,
+          shield: boosts.shield,
+          speedBoost: boosts.remaining('speed') > 0,
+          jumpBoost: boosts.remaining('jump') > 0,
+        },
+        columns
+      );
+      this.camera.update(camera, x, y, columns, elapsed);
+    }
+
+    this.hud.update({
+      level: this.tracker.level,
+      seed: this.tracker.seed,
+      levelMilliseconds: this.tracker.levelMilliseconds,
+      runMilliseconds: this.tracker.runMilliseconds,
+      best: this.dependencies.storage.bestTimes(this.tracker.seed),
+      height: active?.session.player.y ?? 0,
+      slots: active?.session.boosts.slots ?? [null, null],
+      shield: active?.session.boosts.shield ?? false,
+      effects: (['speed', 'jump'] as const)
+        .map((kind) => ({ kind, seconds: active?.session.boosts.remaining(kind) ?? 0 }))
+        .filter((effect) => effect.seconds > 0),
+      notice:
+        this.state === 'loading'
+          ? 'Building level…'
+          : this.state === 'waiting'
+            ? 'Preparing next level…'
+            : '',
+    });
+  }
+}

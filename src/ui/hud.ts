@@ -1,0 +1,107 @@
+import type { BoostKind } from '../boosts/inventory';
+import type { BestTimes } from '../run/storage';
+
+const BOOST_NAMES: Record<BoostKind, string> = { speed: 'Speed', jump: 'Jump' };
+const TOAST_MILLISECONDS = 2200;
+
+export function formatTime(milliseconds: number): string {
+  const total = Math.max(0, Math.floor(milliseconds));
+  const minutes = Math.floor(total / 60000);
+  const seconds = Math.floor((total % 60000) / 1000);
+  const pad = (value: number, length: number): string => String(value).padStart(length, '0');
+  return `${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(total % 1000, 3)}`;
+}
+
+/** "Best 00:12.345", with times from paused attempts listed separately. */
+export function formatBest(times: BestTimes): string {
+  const parts: string[] = [];
+  if (times.clean !== undefined) parts.push(formatTime(times.clean));
+  if (times.paused !== undefined) parts.push(`${formatTime(times.paused)} (paused)`);
+  return `Best ${parts.join(' · ') || '—'}`;
+}
+
+export interface HudModel {
+  level: number;
+  seed: number;
+  levelMilliseconds: number;
+  runMilliseconds: number;
+  best: BestTimes;
+  height: number;
+  slots: readonly (BoostKind | null)[];
+  shield: boolean;
+  effects: readonly { kind: BoostKind; seconds: number }[];
+  /** Large centred notice, such as a loading message. */
+  notice: string;
+}
+
+function element(parent: HTMLElement, className: string): HTMLDivElement {
+  const node = document.createElement('div');
+  node.className = className;
+  parent.appendChild(node);
+  return node;
+}
+
+export class Hud {
+  private readonly root: HTMLDivElement;
+  private readonly fields: Record<
+    'time' | 'run' | 'level' | 'best' | 'items' | 'toast' | 'notice',
+    HTMLDivElement
+  >;
+  private toastTimer = 0;
+
+  constructor(parent: HTMLElement) {
+    this.root = element(parent, 'hud');
+    const timing = element(this.root, 'hud-timing');
+    this.fields = {
+      time: element(timing, 'hud-time'),
+      run: element(timing, 'hud-line'),
+      level: element(timing, 'hud-line'),
+      best: element(timing, 'hud-line'),
+      items: element(this.root, 'hud-items'),
+      toast: element(this.root, 'hud-toast'),
+      notice: element(this.root, 'hud-notice'),
+    };
+    element(this.root, 'hud-help').textContent =
+      'A/D move · Space jump (also off walls) · W/S climb · Q/E boosts · R reset · Esc pause';
+  }
+
+  update(model: HudModel): void {
+    this.set('time', formatTime(model.levelMilliseconds));
+    this.set('run', `Run ${formatTime(model.runMilliseconds)}`);
+    this.set(
+      'level',
+      `Level ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}`
+    );
+    this.set('best', formatBest(model.best));
+
+    const slot = (key: string, kind: BoostKind | null | undefined): string =>
+      `[${key}] ${kind ? BOOST_NAMES[kind] : '—'}`;
+    const items = [
+      slot('Q', model.slots[0]),
+      slot('E', model.slots[1]),
+      model.shield ? 'Shield ready' : 'No shield',
+      ...model.effects.map(
+        (effect) => `${BOOST_NAMES[effect.kind]} ${effect.seconds.toFixed(1)}s`
+      ),
+    ];
+    this.set('items', items.join('   '));
+    this.set('notice', model.notice);
+  }
+
+  toast(message: string): void {
+    window.clearTimeout(this.toastTimer);
+    this.set('toast', message);
+    this.toastTimer = window.setTimeout(() => this.set('toast', ''), TOAST_MILLISECONDS);
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.toastTimer);
+    this.root.remove();
+  }
+
+  /** Writes only on change to avoid per-frame layout work. */
+  private set(field: keyof Hud['fields'], text: string): void {
+    const node = this.fields[field];
+    if (node.textContent !== text) node.textContent = text;
+  }
+}
