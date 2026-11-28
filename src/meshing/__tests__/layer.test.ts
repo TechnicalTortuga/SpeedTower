@@ -138,4 +138,71 @@ describe('Layer', () => {
     layer.dispose();
     geometry.dispose();
   });
+
+  it('lets an explicit custom builder override solid classification', () => {
+    const cube: CubeSpec = {
+      center: new THREE.Vector3(0, 0, 0),
+      angle: 0,
+      size: BLOCK_SIZE,
+      color: 0xffffff,
+    };
+    const grid: BlockType[][] = [
+      Array.from({ length: 8 }, (_, column) =>
+        column === 0 ? BlockType.RAMP_UP_RIGHT : BlockType.AIR
+      ),
+    ];
+    const layer = new Layer({
+      circumference: 8 * BLOCK_SIZE,
+      grid,
+      customBuilders: new Map([[BlockType.RAMP_UP_RIGHT, () => [cube]]]),
+    });
+    const stats = layer.getStats();
+
+    expect(stats.solidBlocks).toBe(0);
+    expect(stats.customBlocks).toBe(1);
+    expect(stats.faces).toBe(6);
+
+    layer.dispose();
+  });
+
+  it('restores triangle winding for mirrored models', () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+    );
+    geometry.setIndex([0, 1, 2]);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+
+    const grid: BlockType[][] = [
+      Array.from({ length: 8 }, (_, column) =>
+        column === 0 ? BlockType.HAZARD_SPIKE : BlockType.AIR
+      ),
+    ];
+    const layer = new Layer({
+      circumference: 8 * BLOCK_SIZE,
+      grid,
+      customBuilders: new Map([
+        [
+          BlockType.HAZARD_SPIKE,
+          (cell): ModelSpec[] => [
+            {
+              geometry,
+              matrix: new THREE.Matrix4().makeScale(-1, 1, 1),
+              color: cell.color,
+            },
+          ],
+        ],
+      ]),
+    });
+    const indices = layer.mesh.geometry.getIndex();
+
+    expect(indices?.getX(0)).toBe(0);
+    expect(indices?.getX(1)).toBe(2);
+    expect(indices?.getX(2)).toBe(1);
+
+    layer.dispose();
+    geometry.dispose();
+  });
 });

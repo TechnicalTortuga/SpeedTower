@@ -89,7 +89,7 @@ const BLOCK_COLORS: Record<BlockType, number> = {
   [BlockType.PORTAL_EXIT]: 0xff0000,
 };
 
-const defaultCustomBuilder: CustomBlockBuilder = (cell) => {
+const defaultCustomBuilder = (cell: BlockCell): CubeSpec[] => {
   const angle = (cell.startAngle + cell.endAngle) / 2;
 
   return [
@@ -204,6 +204,7 @@ class GeometryBuilder {
     const uvs = spec.geometry.getAttribute('uv');
     const index = spec.geometry.getIndex();
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(spec.matrix);
+    const flipWinding = spec.matrix.determinant() < 0;
     const vertexColor = new THREE.Color(spec.color);
     const point = new THREE.Vector3();
     const normal = new THREE.Vector3();
@@ -232,7 +233,11 @@ class GeometryBuilder {
       const i1 = index?.getX(triangle * 3 + 1) ?? triangle * 3 + 1;
       const i2 = index?.getX(triangle * 3 + 2) ?? triangle * 3 + 2;
 
-      this.addTriangle(vertexIndices[i0]!, vertexIndices[i1]!, vertexIndices[i2]!);
+      if (flipWinding) {
+        this.addTriangle(vertexIndices[i0]!, vertexIndices[i2]!, vertexIndices[i1]!);
+      } else {
+        this.addTriangle(vertexIndices[i0]!, vertexIndices[i1]!, vertexIndices[i2]!);
+      }
     }
     this.stats.faces += triangleCount;
   }
@@ -496,7 +501,17 @@ export class Layer {
 
         const cell = this.cellAt(column, row, type);
 
-        if (isSolidBlock(type)) {
+        const customBuilder = this.customBuilders.get(type);
+        if (customBuilder) {
+          for (const part of customBuilder(cell)) {
+            if (isModelSpec(part)) {
+              builder.addModel(part);
+            } else {
+              builder.addCube(part);
+            }
+          }
+          builder.noteCustomBlock();
+        } else if (isSolidBlock(type)) {
           builder.addWedge(cell, {
             left: !this.isSolidNeighbor(column - 1, row),
             right: !this.isSolidNeighbor(column + 1, row),
@@ -505,13 +520,8 @@ export class Layer {
           });
           builder.noteSolidBlock();
         } else {
-          const buildCustom = this.customBuilders.get(type) ?? defaultCustomBuilder;
-          for (const part of buildCustom(cell)) {
-            if (isModelSpec(part)) {
-              builder.addModel(part);
-            } else {
-              builder.addCube(part);
-            }
+          for (const cube of defaultCustomBuilder(cell)) {
+            builder.addCube(cube);
           }
           builder.noteCustomBlock();
         }
