@@ -19,6 +19,8 @@ export interface CellModelOptions {
   rotationYOffset?: number;
   /** Which part of the model lines up with the cell vertically. */
   verticalAnchor?: VerticalAnchor;
+  /** Stretch vertical geometry to span the full cell height, keeping width fit. */
+  fillCellHeight?: boolean;
 }
 
 /** Loads and centre-pivots an OBJ once per URL, reusing it for every cell. */
@@ -46,14 +48,16 @@ export function createCellModelBuilder(
     if (extent <= 0) return [];
 
     const scale = cell.size / extent;
+    const scaleY =
+      options.fillCellHeight && size.y > 0 ? cell.size / size.y : scale;
     const anchor = options.verticalAnchor ?? 'bottom';
     const modelCenterY = (model.bounds.min.y + model.bounds.max.y) / 2;
     const anchorY =
       anchor === 'top'
-        ? cell.top - model.bounds.max.y * scale
+        ? cell.top - model.bounds.max.y * scaleY
         : anchor === 'center'
-          ? (cell.bottom + cell.top) / 2 - modelCenterY * scale
-          : cell.bottom - model.bounds.min.y * scale;
+          ? (cell.bottom + cell.top) / 2 - modelCenterY * scaleY
+          : cell.bottom - model.bounds.min.y * scaleY;
 
     const matrix = new THREE.Matrix4()
       .makeTranslation(
@@ -67,7 +71,11 @@ export function createCellModelBuilder(
         )
       )
       .multiply(
-        new THREE.Matrix4().makeScale(options.mirrorX ? -scale : scale, scale, scale)
+        new THREE.Matrix4().makeScale(
+          options.mirrorX ? -scale : scale,
+          scaleY,
+          scale
+        )
       );
 
     return model.geometries.map((geometry) => ({ geometry, matrix, color: cell.color }));

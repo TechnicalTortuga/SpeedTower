@@ -23,6 +23,13 @@ v 0 2 0
 f 1 2 3
 `;
 
+const WIDE_OBJ = `o Ladder
+v -2 0 0
+v 2 0 0
+v 0 1 0
+f 1 2 3
+`;
+
 const cell: BlockCell = {
   column: 0,
   row: 0,
@@ -81,5 +88,32 @@ describe('cell models', () => {
 
     expect(bounds.max.y).toBeCloseTo(cell.top, 5);
     expect(bounds.min.y).toBeCloseTo(cell.top - cell.size, 5);
+  });
+
+  it('stretches vertical geometry to span the cell height', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(WIDE_OBJ))
+    );
+
+    const model = await loadModelGeometries('height-fit-test.obj');
+    const modelSize = model.bounds.getSize(new THREE.Vector3());
+    const spec = createCellModelBuilder(model, { fillCellHeight: true })(cell)[0] as ModelSpec;
+    const bounds = new THREE.Box3();
+    const geometry = spec.geometry.clone();
+    geometry.applyMatrix4(spec.matrix);
+    geometry.computeBoundingBox();
+    if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+
+    expect(bounds.min.y).toBeCloseTo(cell.bottom, 5);
+    expect(bounds.max.y).toBeCloseTo(cell.top, 5);
+    expect(new THREE.Vector3().setFromMatrixColumn(spec.matrix, 0).length()).toBeCloseTo(
+      cell.size / modelSize.x,
+      5
+    );
+    expect(new THREE.Vector3().setFromMatrixColumn(spec.matrix, 1).length()).toBeCloseTo(
+      cell.size / modelSize.y,
+      5
+    );
   });
 });

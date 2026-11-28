@@ -7,7 +7,7 @@ export function loadLadderGeometries(): ReturnType<typeof loadModelGeometries> {
   return loadModelGeometries(ladderUrl);
 }
 
-/** Builds a ladder that fills one cell, sits on its floor and faces outward. */
+/** Builds a ladder that spans the full cell height so stacked ladders connect. */
 export function createLadderBuilder(model: ModelGeometrySet): CustomBlockBuilder {
-  return createCellModelBuilder(model);
+  return createCellModelBuilder(model, { fillCellHeight: true });
 }
