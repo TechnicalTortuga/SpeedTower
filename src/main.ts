@@ -27,14 +27,14 @@ const grid = chunkTo2DGrid(stage, 1);
 printLevelPreview(grid, 'SpeedTower stage');
 const core = getCoreDimensions(stage, BLOCK_SIZE);
 const blockMaterial = createBlockMaterial();
-const [spikeGeometries, rampGeometries] = await Promise.all([
+const [spikeModel, rampModel] = await Promise.all([
   loadSpikeGeometries(),
   loadRampGeometries(),
 ]);
 const customBuilders = new Map<BlockType, CustomBlockBuilder>([
-  [BlockType.HAZARD_SPIKE, createSpikeBuilder(spikeGeometries)],
-  [BlockType.RAMP_UP_RIGHT, createRampBuilder(rampGeometries)],
-  [BlockType.RAMP_UP_LEFT, createRampBuilder(rampGeometries, true)],
+  [BlockType.HAZARD_SPIKE, createSpikeBuilder(spikeModel)],
+  [BlockType.RAMP_UP_RIGHT, createRampBuilder(rampModel)],
+  [BlockType.RAMP_UP_LEFT, createRampBuilder(rampModel, true)],
 ]);
 const layers: Layer[] = [];
 const layerGroup = new THREE.Group();
