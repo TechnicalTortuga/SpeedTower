@@ -55,12 +55,27 @@ describe('Level Visualizer Preview Test', () => {
 
     // Verify string rendering works
     const output = render2DGrid(grid);
-    expect(output).toContain('SS');
-    expect(output).toContain('EE');
-    expect(output).toContain('~~');
-    expect(output).toContain('▲▲');
+    expect(output).toContain('S');
+    expect(output).toContain('E');
+    expect(output).toContain('~');
+    expect(output).toContain('▲');
 
     // Print to test runner output
     printLevelPreview(grid, 'SpeedTower Stage 1 Mockup');
+  });
+
+  it('compacts wide grids to a console-friendly width', () => {
+    const width = 200;
+    const grid = Array.from({ length: 2 }, () => Array(width).fill(BlockType.AIR));
+    const bottomRow = grid[0]!;
+    bottomRow[10] = BlockType.SOLID;
+    bottomRow[150] = BlockType.HAZARD_SPIKE;
+
+    const output = render2DGrid(grid);
+    const bottomLine = output.split('\n').find((line) => line.startsWith('  0 │'));
+
+    expect(output).toContain('Columns: 200 → 80');
+    expect(output).toContain('▲');
+    expect(bottomLine?.length).toBe(86);
   });
 });
