@@ -224,7 +224,7 @@ describe('storage', () => {
 
   it('keeps saved seeds but not times from earlier versions', () => {
     const old = '{"saved":[5],"best":{"5":{"clean":10}}}';
-    for (const version of ['speedtower:v2', 'speedtower:v1']) {
+    for (const version of ['speedtower:v3', 'speedtower:v2', 'speedtower:v1']) {
       const storage = new RunStorage({
         getItem: (key) => (key === version ? old : null),
         setItem: () => {},
@@ -233,6 +233,14 @@ describe('storage', () => {
       expect(storage.fastest(10)).toEqual([]);
       expect(storage.ghostEnabled).toBe(true);
     }
+  });
+
+  it('carries the ghost setting over from the previous version', () => {
+    const storage = new RunStorage({
+      getItem: (key) => (key === 'speedtower:v3' ? '{"saved":[],"ghost":false}' : null),
+      setItem: () => {},
+    });
+    expect(storage.ghostEnabled).toBe(false);
   });
 
   it('remembers whether the ghost is shown', () => {

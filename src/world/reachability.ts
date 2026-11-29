@@ -2,7 +2,7 @@
  * Grid-level reachability used by the generator and its tests.
  *
  * Limits sit just inside the player controller's movement (src/player/tuning.ts) without
- * sprint, wall jumps or boosts: a jump peaks about 3.1 blocks up and a bounce pad about
+ * sprint, wall jumps or boosts: a jump peaks about 3.5 blocks up and a bounce pad about
  * 7.5. Revisit them, and run the climbability test, when that tuning changes.
  */
 import { BlockType, isClimbableBlock, isHazardBlock, isSolidBlock } from './block_types';

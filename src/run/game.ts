@@ -1,13 +1,15 @@
 import type * as THREE from 'three';
 import type { KeyboardInput } from '../player/input';
+import type { KeyBindings } from '../player/keybindings';
 import { TICK_SECONDS } from '../player/tuning';
 import { FollowCamera } from '../rendering/follow_camera';
 import { LevelView, type LevelAssets } from '../rendering/level_view';
 import { PlayerView } from '../rendering/player_view';
+import { ControlsPanel } from '../ui/controls_panel';
 import type { GameMetrics } from '../ui/debug_hud';
 import { climbProgress, HeightBar } from '../ui/height_bar';
 import { formatDelta, formatTime, Hud } from '../ui/hud';
-import { PauseMenu } from '../ui/pause_menu';
+import { PauseMenu, type PauseActions } from '../ui/pause_menu';
 import { BlockType } from '../world/block_types';
 import {
   ghostPose,
@@ -54,6 +56,7 @@ export interface GameDependencies {
   assets: LevelAssets;
   loader: LevelLoader;
   input: KeyboardInput;
+  bindings: KeyBindings;
   storage: RunStorage;
   ghosts: GhostStorage;
   uiRoot: HTMLElement;
@@ -88,9 +91,9 @@ export class Game {
   simulationMs = 0;
 
   constructor(private readonly dependencies: GameDependencies) {
-    this.hud = new Hud(dependencies.uiRoot);
+    this.hud = new Hud(dependencies.uiRoot, dependencies.bindings);
     this.heightBar = new HeightBar(dependencies.uiRoot);
-    this.menu = new PauseMenu(dependencies.uiRoot, {
+    const menuActions: PauseActions = {
       resume: () => this.resume(),
       resetLevel: () => {
         this.resume();
@@ -113,7 +116,16 @@ export class Game {
         this.message = `Removed seed ${seed}.`;
         this.showMenu();
       },
-    });
+    };
+    const controls = new ControlsPanel(dependencies.bindings, dependencies.input, () =>
+      this.hud.showKeys()
+    );
+    this.menu = new PauseMenu(
+      dependencies.uiRoot,
+      menuActions,
+      dependencies.bindings,
+      controls
+    );
     dependencies.scene.add(this.playerView.group, this.ghostView.group);
     this.playerView.group.visible = false;
     this.ghostView.group.visible = false;
@@ -152,13 +164,14 @@ export class Game {
     this.lastTime = time;
     const { input } = this.dependencies;
 
-    if (input.takePress('Escape')) {
+    // Escape steps back from the controls screen before it closes the menu.
+    if (input.takePress('Escape') && !this.menu.back()) {
       if (this.state === 'paused') this.resume();
       else this.pause();
     }
-    if (input.takePress('KeyR') && this.state === 'playing') this.resetLevel('Level reset');
-    if (input.takePress('KeyL')) this.toggleLoop();
-    if (input.takePress('KeyG')) this.toggleGhost();
+    if (input.takeAction('reset') && this.state === 'playing') this.resetLevel('Level reset');
+    if (input.takeAction('loop')) this.toggleLoop();
+    if (input.takeAction('ghost')) this.toggleGhost();
 
     // Mesh the next level a piece at a time so the exit only has to swap it in.
     if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
@@ -257,7 +270,7 @@ export class Game {
         break;
       case 'chestFull':
         this.hud.toast(
-          event.loot === 'shield' ? 'Already shielded' : 'Boost slots full — use Q or E'
+          event.loot === 'shield' ? 'Already shielded' : this.slotsFullMessage()
         );
         break;
       case 'boost':
@@ -276,6 +289,11 @@ export class Game {
         this.completeLevel();
         break;
     }
+  }
+
+  private slotsFullMessage(): string {
+    const { bindings } = this.dependencies;
+    return `Boost slots full — use ${bindings.short('boost1')} or ${bindings.short('boost2')}`;
   }
 
   private completeLevel(): void {

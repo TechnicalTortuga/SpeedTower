@@ -2,9 +2,9 @@ import type { LevelResult } from './run_tracker';
 import { isSeed } from './seeds';
 
 /** Bump the version when generation or movement changes make old times incomparable. */
-const STORAGE_KEY = 'speedtower:v3';
-/** Earlier data, newest first, whose saved seeds are still wanted, though its times are not. */
-const PREVIOUS_KEYS = ['speedtower:v2', 'speedtower:v1'];
+const STORAGE_KEY = 'speedtower:v4';
+/** Earlier data, newest first. Its seeds and settings are still wanted; its times are not. */
+const PREVIOUS_KEYS = ['speedtower:v3', 'speedtower:v2', 'speedtower:v1'];
 const MAX_SAVED_SEEDS = 50;
 
 export interface BestTimes {
@@ -78,8 +78,7 @@ export class RunStorage {
     } catch {
       // Storage can be blocked entirely; start empty.
     }
-    this.data =
-      current === null ? { ...parse(null), saved: parse(previous).saved } : parse(current);
+    this.data = current === null ? { ...parse(previous), best: {} } : parse(current);
   }
 
   get savedSeeds(): readonly number[] {

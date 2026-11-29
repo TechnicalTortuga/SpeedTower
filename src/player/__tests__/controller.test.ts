@@ -10,6 +10,7 @@ import {
   type PlayerState,
 } from '../controller';
 import { KeyboardInput } from '../input';
+import { KeyBindings } from '../keybindings';
 
 type Block = readonly [number, number, BlockType];
 
@@ -88,9 +89,9 @@ describe('running and jumping', () => {
     expect(player.vx).toBeCloseTo(14, 5);
   });
 
-  it('jumps a little over three blocks and lands again', () => {
+  it('jumps three and a half blocks and lands again', () => {
     const player = createPlayer(2.5, 1);
-    expect(apex(player, world()) - 1).toBeCloseTo(3.125, 2);
+    expect(apex(player, world()) - 1).toBeCloseTo(3.5, 2);
     expect(player.y).toBe(1);
     expect(player.grounded).toBe(true);
   });
@@ -547,5 +548,46 @@ describe('keyboard input', () => {
 
   it('ignores unrelated keys', () => {
     expect(new KeyboardInput().press('KeyP')).toBe(false);
+  });
+
+  it('follows rebound keys', () => {
+    const bindings = new KeyBindings();
+    bindings.assign('jump', 0, 'KeyP');
+    const input = new KeyboardInput(bindings);
+    expect(input.press('Space')).toBe(false);
+    input.press('KeyP');
+    expect(input.takeTick()).toMatchObject({ jumpPressed: true, jumpHeld: true });
+  });
+
+  it('gives a shared key to each of its actions', () => {
+    const bindings = new KeyBindings();
+    bindings.assign('jump', 1, 'KeyW');
+    bindings.assign('reset', 1, 'KeyW');
+    const input = new KeyboardInput(bindings);
+    input.press('KeyW');
+    expect(input.takeAction('reset')).toBe(true);
+    expect(input.takeTick()).toMatchObject({ climb: 1, jumpPressed: true });
+  });
+
+  it('hands presses to an interceptor instead of the game', () => {
+    const input = new KeyboardInput();
+    const listeners = new Map<string, (event: unknown) => void>();
+    input.attach({
+      addEventListener: (type: string, listener: (event: unknown) => void) =>
+        listeners.set(type, listener),
+    } as unknown as Window);
+    const seen: string[] = [];
+    input.intercept((code) => {
+      seen.push(code);
+      return code !== 'F5';
+    });
+
+    const prevented: string[] = [];
+    for (const code of ['Space', 'F5']) {
+      listeners.get('keydown')!({ code, preventDefault: () => prevented.push(code) });
+    }
+    expect(seen).toEqual(['Space', 'F5']);
+    expect(prevented).toEqual(['Space']);
+    expect(input.takeTick().jumpPressed).toBe(false);
   });
 });

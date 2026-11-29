@@ -1,6 +1,7 @@
 import './style.css';
 import { createBlockMaterial, updateSharedUniforms } from './lighting/shaders';
 import { KeyboardInput } from './player/input';
+import { KeyBindings } from './player/keybindings';
 import { loadLevelAssets, materialSamples } from './rendering/level_view';
 import { createScene } from './rendering/scene';
 import { Game } from './run/game';
@@ -32,7 +33,8 @@ function browserStorage(): Storage | null {
 
 let game: Game | null = null;
 let debugHud: DebugHud | null = null;
-const input = new KeyboardInput();
+const bindings = new KeyBindings(browserStorage());
+const input = new KeyboardInput(bindings);
 const view = createScene(container, {
   coreRadius: core.radius,
   coreHeight: core.height,
@@ -69,6 +71,7 @@ game = new Game({
   assets,
   loader: new LevelLoader(columns, CHUNK_HEIGHT),
   input,
+  bindings,
   storage: new RunStorage(browserStorage()),
   ghosts: new GhostStorage(browserStorage()),
   uiRoot: document.body,

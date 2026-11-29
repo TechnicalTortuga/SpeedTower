@@ -32,7 +32,7 @@ export const MAX_RUN_SPEED = 16;
 /** Upward speed that peaks at the given height. */
 export const launchSpeed = (height: number): number => Math.sqrt(2 * GRAVITY * height);
 
-export const JUMP_SPEED = launchSpeed(3.125);
+export const JUMP_SPEED = launchSpeed(3.5);
 /** Share of the upward speed kept when jump is released early. */
 export const JUMP_RELEASE_FACTOR = 0.45;
 /** Launch speed of a bounce pad. */

@@ -1,5 +1,8 @@
+import type { Action, KeyBindings } from '../player/keybindings';
 import { InvalidSeedError, parseSeed } from '../run/seeds';
 import type { BestTimes, FastestTime } from '../run/storage';
+import type { ControlsPanel } from './controls_panel';
+import { button, create } from './dom';
 import { formatBest, formatTime } from './hud';
 
 export interface PauseActions {
@@ -28,17 +31,28 @@ export interface PauseModel {
   fastest: readonly FastestTime[];
 }
 
-/** The "How to play" panel. Update it when movement, boosts or timing rules change. */
-const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
+interface GuideSection {
+  title: string;
+  tips: readonly [string, string][];
+}
+
+/**
+ * The "How to play" panel, naming the player's own keys. Update it when movement,
+ * boosts or timing rules change.
+ */
+const guideSections = (key: (action: Action) => string): readonly GuideSection[] => [
   {
     title: 'Moving',
     tips: [
       [
         'Run',
-        'A and D, or the arrow keys. Your latest press wins, so you can turn before letting go of the other key.',
+        `Left: ${key('left')}. Right: ${key('right')}. Your latest press wins, so you can turn before letting go of the other key.`,
       ],
-      ['Sprint', 'Hold Shift to go about a third faster.'],
-      ['Jump', 'Hold Space to go high (about 3 blocks), or tap it for a small hop.'],
+      ['Sprint', `Hold ${key('sprint')} to go about a third faster.`],
+      [
+        'Jump',
+        `Hold ${key('jump')} to go high (about 3.5 blocks), or tap it for a small hop.`,
+      ],
       ['Air control', 'You can steer and turn instantly in mid-air.'],
       [
         'Forgiving jumps',
@@ -51,22 +65,25 @@ const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
     tips: [
       [
         'Wall jump',
-        'In the air next to a wall, press Space to kick off it. Keep holding toward the wall and press again to climb it.',
+        `In the air next to a wall, press ${key('jump')} to kick off it. Keep holding toward the wall and press again to climb it.`,
       ],
       ['Wall slide', 'Hold toward a wall while falling to slide down it slowly.'],
       [
         'Fast fall',
-        'Press S in the air to dive. If you were already holding S when you jumped, tap it again.',
+        `Press ${key('down')} in the air to dive. If you were already holding it when you jumped, tap it again.`,
       ],
       [
         'Bunny hop',
-        'While running, press Space right as you land. Each well-timed hop adds a little speed, up to five in a row. Turning, stopping, hitting a wall or being late ends the chain. Mashing Space does not work.',
+        `While running, press ${key('jump')} right as you land. Each well-timed hop adds a little speed, up to five in a row. Turning, stopping, hitting a wall or being late ends the chain. Mashing does not work.`,
       ],
       [
         'Ladders',
-        'W climbs up and S climbs down, faster than you can run. Jump off whenever you like.',
+        `${key('up')} climbs up and ${key('down')} climbs down, faster than you can run. Jump off whenever you like.`,
       ],
-      ['Thin red platforms', 'Jump up through them. Press S to drop down through them.'],
+      [
+        'Thin red platforms',
+        `Jump up through them. Press ${key('down')} to drop down through them.`,
+      ],
     ],
   },
   {
@@ -82,7 +99,7 @@ const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
       ],
       [
         'Boosts',
-        'Press Q or E to use one. It lasts 5 seconds. Sprint adds nothing during a speed boost.',
+        `Press ${key('boost1')} or ${key('boost2')} to use one. It lasts 5 seconds. Sprint adds nothing during a speed boost.`,
       ],
       [
         'Shield',
@@ -103,12 +120,15 @@ const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
       ],
       [
         'Reset fast',
-        'Press R to try the level again. Chests, boosts and crumbled platforms come back.',
+        `Press ${key('reset')} to try the level again. Chests, boosts and crumbled platforms come back.`,
       ],
-      ['Practice one tower', 'Press L to loop: finishing puts you back at the start of the same seed.'],
+      [
+        'Practice one tower',
+        `Press ${key('loop')} to loop: finishing puts you back at the start of the same seed.`,
+      ],
       [
         'Ghost',
-        'The see-through runner is your best unpaused run on this seed. The number under the timer shows how far ahead (green, −) or behind (red, +) you are each time you get higher. Press G to hide or show it.',
+        `The see-through runner is your best unpaused run on this seed. The number under the timer shows how far ahead (green, −) or behind (red, +) you are each time you get higher. Press ${key('ghost')} to hide or show it.`,
       ],
       [
         'Height bar',
@@ -122,35 +142,24 @@ const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
         'Best times',
         'Kept for each seed and overall. Pausing, including opening this menu mid-level, files that attempt as "paused", which does not count overall.',
       ],
-      ['Other keys', 'Esc pauses. F3 shows or hides the performance stats.'],
+      [
+        'Other keys',
+        'Esc pauses. F3 shows or hides the performance stats. The Controls button changes the rest.',
+      ],
     ],
   },
 ];
 
-function create<K extends keyof HTMLElementTagNameMap>(
-  parent: HTMLElement,
-  tag: K,
-  text = ''
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  parent.appendChild(node);
-  return node;
-}
-
-function button(parent: HTMLElement, label: string, onClick: () => void): HTMLButtonElement {
-  const node = create(parent, 'button', label);
-  node.type = 'button';
-  node.addEventListener('click', onClick);
-  return node;
-}
-
 export class PauseMenu {
   private readonly overlay: HTMLDivElement;
+  private view: 'main' | 'controls' = 'main';
+  private model: PauseModel | null = null;
 
   constructor(
     parent: HTMLElement,
-    private readonly actions: PauseActions
+    private readonly actions: PauseActions,
+    private readonly bindings: KeyBindings,
+    private readonly controls: ControlsPanel
   ) {
     this.overlay = create(parent, 'div');
     this.overlay.className = 'pause-menu';
@@ -158,8 +167,13 @@ export class PauseMenu {
   }
 
   show(model: PauseModel): void {
+    this.model = model;
     this.overlay.replaceChildren();
     this.overlay.hidden = false;
+    if (this.view === 'controls') {
+      this.controls.open(this.overlay, () => this.back());
+      return;
+    }
     const panel = create(this.overlay, 'div');
     panel.className = 'pause-panel';
     panel.setAttribute('role', 'dialog');
@@ -169,8 +183,9 @@ export class PauseMenu {
 
     const main = create(panel, 'div');
     main.className = 'pause-buttons';
+    const hint = (action: Action): string => ` (${this.bindings.short(action)})`;
     const resume = button(main, 'Resume (Esc)', () => this.actions.resume());
-    const reset = button(main, 'Reset level (R)', () => this.actions.resetLevel());
+    const reset = button(main, `Reset level${hint('reset')}`, () => this.actions.resetLevel());
     resume.disabled = !model.canResume;
     reset.disabled = !model.canResume;
     button(main, `Restart run (seed ${model.startSeed})`, () => this.actions.restartRun());
@@ -184,18 +199,22 @@ export class PauseMenu {
       }
     );
     playPrevious.disabled = previous === null;
+    button(main, 'Controls', () => {
+      this.view = 'controls';
+      this.show(model);
+    });
 
     const seedOptions = create(panel, 'div');
     seedOptions.className = 'pause-buttons';
     const loop = button(
       seedOptions,
-      `Loop current seed: ${model.looping ? 'On' : 'Off'} (L)`,
+      `Loop current seed: ${model.looping ? 'On' : 'Off'}${hint('loop')}`,
       () => this.actions.toggleLoop()
     );
     loop.setAttribute('aria-pressed', String(model.looping));
     const ghost = button(
       seedOptions,
-      `Ghost of your best run: ${model.ghost ? 'On' : 'Off'} (G)`,
+      `Ghost of your best run: ${model.ghost ? 'On' : 'Off'}${hint('ghost')}`,
       () => this.actions.toggleGhost()
     );
     ghost.setAttribute('aria-pressed', String(model.ghost));
@@ -210,12 +229,24 @@ export class PauseMenu {
     if (model.canResume) resume.focus();
   }
 
+  /** Leaves the controls screen. False when it was not showing. */
+  back(): boolean {
+    if (this.view !== 'controls' || !this.model) return false;
+    this.view = 'main';
+    this.controls.close();
+    this.show(this.model);
+    return true;
+  }
+
   hide(): void {
+    this.view = 'main';
+    this.controls.close();
     this.overlay.hidden = true;
     this.overlay.replaceChildren();
   }
 
   dispose(): void {
+    this.controls.close();
     this.overlay.remove();
   }
 
@@ -224,7 +255,7 @@ export class PauseMenu {
     guide.className = 'pause-guide';
     guide.setAttribute('aria-label', 'How to play');
     create(guide, 'h2', 'How to play');
-    for (const { title, tips } of GUIDE) {
+    for (const { title, tips } of guideSections((action) => this.bindings.label(action))) {
       create(guide, 'h3', title);
       const list = create(guide, 'dl');
       for (const [name, explanation] of tips) {

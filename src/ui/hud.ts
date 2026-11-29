@@ -1,4 +1,5 @@
 import type { BoostKind } from '../boosts/inventory';
+import type { Action, KeyBindings } from '../player/keybindings';
 import type { BestTimes, FastestTime } from '../run/storage';
 
 const BOOST_NAMES: Record<BoostKind, string> = { speed: 'Speed', jump: 'Jump' };
@@ -66,9 +67,13 @@ export class Hud {
     'time' | 'delta' | 'run' | 'level' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
     HTMLDivElement
   >;
+  private readonly help: HTMLDivElement;
   private toastTimer = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(
+    parent: HTMLElement,
+    private readonly bindings: KeyBindings
+  ) {
     this.root = element(parent, 'hud');
     const timing = element(this.root, 'hud-timing');
     this.fields = {
@@ -82,8 +87,26 @@ export class Hud {
       toast: element(this.root, 'hud-toast'),
       notice: element(this.root, 'hud-notice'),
     };
-    element(this.root, 'hud-help').textContent =
-      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through / fast fall · Q/E boosts · R reset · L loop seed · G ghost · Esc pause · F3 stats';
+    this.help = element(this.root, 'hud-help');
+    this.showKeys();
+  }
+
+  /** Rewrites the help line; call after the key bindings change. */
+  showKeys(): void {
+    const key = (action: Action): string => this.bindings.short(action);
+    this.help.textContent = [
+      `${key('left')}/${key('right')} move`,
+      `${key('sprint')} sprint`,
+      `${key('jump')} jump (hold for height, also off walls)`,
+      `${key('up')}/${key('down')} climb`,
+      `${key('down')} drop through / fast fall`,
+      `${key('boost1')}/${key('boost2')} boosts`,
+      `${key('reset')} reset`,
+      `${key('loop')} loop seed`,
+      `${key('ghost')} ghost`,
+      'Esc pause',
+      'F3 stats',
+    ].join(' · ');
   }
 
   update(model: HudModel): void {
@@ -105,8 +128,8 @@ export class Hud {
     const slot = (key: string, kind: BoostKind | null | undefined): string =>
       `[${key}] ${kind ? BOOST_NAMES[kind] : '—'}`;
     const items = [
-      slot('Q', model.slots[0]),
-      slot('E', model.slots[1]),
+      slot(this.bindings.short('boost1'), model.slots[0]),
+      slot(this.bindings.short('boost2'), model.slots[1]),
       model.shield ? 'Shield ready' : 'No shield',
       ...(model.invincibleSeconds > 0
         ? [`Invincible ${model.invincibleSeconds.toFixed(1)}s`]

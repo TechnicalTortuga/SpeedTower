@@ -88,6 +88,14 @@ describe('ghost storage', () => {
     expect(store.values.size).toBe(MAX_GHOSTS + 1);
   });
 
+  it('removes ghosts recorded before the movement changed', () => {
+    const store = memory();
+    store.setItem('speedtower:v3:ghosts', '[5]');
+    store.setItem('speedtower:v3:ghost:5', '{}');
+    expect(new GhostStorage(store).load(5)).toBeNull();
+    expect(store.values.size).toBe(0);
+  });
+
   it('ignores malformed data', () => {
     const store = memory();
     new GhostStorage(store).offer(3, run(40));

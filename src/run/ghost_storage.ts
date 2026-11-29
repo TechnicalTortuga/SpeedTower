@@ -2,8 +2,11 @@ import { GHOST_SAMPLE_TICKS, MAX_GHOST_TICKS, type Ghost } from './ghost';
 import { isSeed } from './seeds';
 
 /** Bump with the run storage version: a ghost only fits the tower and movement it ran in. */
-const INDEX_KEY = 'speedtower:v3:ghosts';
-const ghostKey = (seed: number): string => `speedtower:v3:ghost:${seed}`;
+const INDEX_KEY = 'speedtower:v4:ghosts';
+const ghostKey = (seed: number): string => `speedtower:v4:ghost:${seed}`;
+/** Outdated ghosts, removed to free the space they take. */
+const OLD_INDEX_KEY = 'speedtower:v3:ghosts';
+const oldGhostKey = (seed: number): string => `speedtower:v3:ghost:${seed}`;
 /** Ghosts kept; the ones set longest ago are dropped first. */
 export const MAX_GHOSTS = 30;
 
@@ -44,8 +47,8 @@ export class GhostStorage {
   private readonly cache = new Map<number, Ghost | null>();
 
   constructor(private readonly store: GhostStore | null) {
-    const index = parseJson(this.read(INDEX_KEY));
-    this.seeds = Array.isArray(index) ? index.filter(isSeed).slice(0, MAX_GHOSTS) : [];
+    this.seeds = this.readIndex(INDEX_KEY);
+    this.removeOutdated();
   }
 
   load(seed: number): Ghost | null {
@@ -74,6 +77,22 @@ export class GhostStorage {
       // A full or blocked store keeps the ghost for this session only.
     }
     return true;
+  }
+
+  private readIndex(key: string): number[] {
+    const index = parseJson(this.read(key));
+    return Array.isArray(index) ? index.filter(isSeed).slice(0, MAX_GHOSTS) : [];
+  }
+
+  private removeOutdated(): void {
+    const seeds = this.readIndex(OLD_INDEX_KEY);
+    if (seeds.length === 0) return;
+    try {
+      for (const seed of seeds) this.store?.removeItem(oldGhostKey(seed));
+      this.store?.removeItem(OLD_INDEX_KEY);
+    } catch {
+      // Leftover data only takes space.
+    }
   }
 
   private read(key: string): string | null {
