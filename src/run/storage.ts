@@ -2,9 +2,9 @@ import type { LevelResult } from './run_tracker';
 import { isSeed } from './seeds';
 
 /** Bump the version when generation or movement changes make old times incomparable. */
-const STORAGE_KEY = 'speedtower:v2';
-/** Earlier data whose saved seeds are still wanted, though its times are not. */
-const PREVIOUS_KEY = 'speedtower:v1';
+const STORAGE_KEY = 'speedtower:v3';
+/** Earlier data, newest first, whose saved seeds are still wanted, though its times are not. */
+const PREVIOUS_KEYS = ['speedtower:v2', 'speedtower:v1'];
 const MAX_SAVED_SEEDS = 50;
 
 export interface BestTimes {
@@ -20,6 +20,8 @@ export interface FastestTime {
 interface StoredData {
   saved: number[];
   best: Record<string, BestTimes>;
+  /** Whether the ghost of the best run is shown. */
+  ghost: boolean;
 }
 
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -29,7 +31,7 @@ const isTime = (value: unknown): value is number =>
 
 /** Reads stored data, dropping anything malformed. */
 function parse(text: string | null): StoredData {
-  const data: StoredData = { saved: [], best: {} };
+  const data: StoredData = { saved: [], best: {}, ghost: true };
   if (!text) return data;
 
   let raw: unknown;
@@ -39,8 +41,9 @@ function parse(text: string | null): StoredData {
     return data;
   }
   if (typeof raw !== 'object' || raw === null) return data;
-  const { saved, best } = raw as { saved?: unknown; best?: unknown };
+  const { saved, best, ghost } = raw as { saved?: unknown; best?: unknown; ghost?: unknown };
 
+  data.ghost = ghost !== false;
   if (Array.isArray(saved)) data.saved = saved.filter(isSeed).slice(0, MAX_SAVED_SEEDS);
   if (typeof best === 'object' && best !== null) {
     for (const [seed, times] of Object.entries(best)) {
@@ -69,16 +72,27 @@ export class RunStorage {
     let previous: string | null = null;
     try {
       current = store?.getItem(STORAGE_KEY) ?? null;
-      if (current === null) previous = store?.getItem(PREVIOUS_KEY) ?? null;
+      for (const key of PREVIOUS_KEYS) {
+        if (current === null) previous ??= store?.getItem(key) ?? null;
+      }
     } catch {
       // Storage can be blocked entirely; start empty.
     }
     this.data =
-      current === null ? { saved: parse(previous).saved, best: {} } : parse(current);
+      current === null ? { ...parse(null), saved: parse(previous).saved } : parse(current);
   }
 
   get savedSeeds(): readonly number[] {
     return this.data.saved;
+  }
+
+  get ghostEnabled(): boolean {
+    return this.data.ghost;
+  }
+
+  setGhostEnabled(enabled: boolean): boolean {
+    this.data.ghost = enabled;
+    return this.write();
   }
 
   bestTimes(seed: number): BestTimes {

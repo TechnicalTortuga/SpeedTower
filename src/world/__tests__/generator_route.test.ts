@@ -22,13 +22,13 @@ function ledge(x: number, y: number, type = BlockType.SOLID): [number, number, B
 }
 
 describe('movement envelope', () => {
-  it('clears a two-row rise but not a three-row rise', () => {
-    expect(movesToExit(handBuilt([6, 3], ledge(5, 2)))).not.toBeNull();
-    expect(movesToExit(handBuilt([6, 4], ledge(5, 3)))).toBeNull();
+  it('clears a three-row rise but not a four-row rise', () => {
+    expect(movesToExit(handBuilt([6, 4], ledge(5, 3)))).not.toBeNull();
+    expect(movesToExit(handBuilt([6, 5], ledge(5, 4)))).toBeNull();
   });
 
   it('needs shortcuts for bounce pads and crumbling platforms', () => {
-    const pad = handBuilt([7, 5], [[4, 1, BlockType.BOUNCE_PAD], ...ledge(6, 4)]);
+    const pad = handBuilt([7, 7], [[4, 1, BlockType.BOUNCE_PAD], ...ledge(6, 6)]);
     expect(movesToExit(pad)).toBeNull();
     expect(movesToExit(pad, { allowShortcuts: true })).not.toBeNull();
 
@@ -57,14 +57,14 @@ describe('movement envelope', () => {
 });
 
 describe.each([
-  { width: 50, height: 50, seeds: 60 },
+  { width: 50, height: 72, seeds: 300 },
   { width: 48, height: 96, seeds: 30 },
-])('generated $width x $height towers', ({ width, height, seeds }) => {
+])('generated $width x $height towers', { timeout: 60_000 }, ({ width, height, seeds }) => {
   let stages: VoxelStage[] = [];
 
   beforeAll(() => {
     stages = Array.from({ length: seeds }, (_, seed) => generateStage(seed, { width, height }));
-  }, 60_000);
+  }, 180_000);
 
   it('can always be climbed without boosts', () => {
     for (const stage of stages) expect(movesToExit(stage)).not.toBeNull();

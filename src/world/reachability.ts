@@ -1,9 +1,9 @@
 /**
  * Grid-level reachability used by the generator and its tests.
  *
- * Limits are rounded down from the candidate tuning in docs/preproduction/01-game-design.md
- * (move 6 u/s, gravity 24 u/s², jump 10 u/s, high jump 14 u/s, player height 1.6, 1-unit voxel).
- * They approximate the player controller, which does not exist yet; revisit them with its owner.
+ * Limits sit just inside the player controller's movement (src/player/tuning.ts) without
+ * sprint, wall jumps or boosts: a jump peaks about 3.1 blocks up and a bounce pad about
+ * 7.5. Revisit them, and run the climbability test, when that tuning changes.
  */
 import { BlockType, isClimbableBlock, isHazardBlock, isSolidBlock } from './block_types';
 import type { VoxelStage } from './stage';
@@ -22,11 +22,11 @@ export interface LaunchProfile {
   reach: number;
 }
 
-/** Baseline jump: apex is about 2.1 blocks. */
-export const JUMP: LaunchProfile = { maxRise: 2, headroom: 3, reachAtMaxRise: 3, reach: 4 };
+/** Baseline jump, held to its full height. */
+export const JUMP: LaunchProfile = { maxRise: 3, headroom: 4, reachAtMaxRise: 4, reach: 5 };
 
-/** Bounce pad, assumed to match the high-jump boost: apex is about 4.1 blocks. */
-export const PAD_LAUNCH: LaunchProfile = { maxRise: 4, headroom: 5, reachAtMaxRise: 3, reach: 4 };
+/** Launch from a bounce pad. */
+export const PAD_LAUNCH: LaunchProfile = { maxRise: 6, headroom: 8, reachAtMaxRise: 4, reach: 5 };
 
 /** Deepest fall considered a deliberate move. */
 const MAX_DROP = 6;
@@ -59,7 +59,9 @@ export function jumpClearance(from: Cell, to: Cell, profile: LaunchProfile): Cel
   const cells: Cell[] = [];
 
   for (let step = 0; step <= distance; step += 1) {
-    let bottom = Math.max(to.y, from.y + 1);
+    // Columns in between must be open from just above the takeoff, as a high arc
+    // cannot clear a block there by much.
+    let bottom = from.y + 1;
     if (distance === 0) bottom = Math.min(from.y, to.y);
     else if (step === 0) bottom = from.y;
     else if (step === distance) bottom = to.y;

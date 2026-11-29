@@ -9,6 +9,7 @@ export interface PauseActions {
   newSeed(): void;
   playSeed(seed: number): void;
   toggleLoop(): void;
+  toggleGhost(): void;
   saveSeed(seed: number): void;
   removeSeed(seed: number): void;
 }
@@ -20,6 +21,7 @@ export interface PauseModel {
   /** False when there is no level to return to, such as after a loading failure. */
   canResume: boolean;
   looping: boolean;
+  ghost: boolean;
   message: string;
   saved: readonly { seed: number; best: BestTimes }[];
   /** Fastest clean level times of any seed, quickest first. */
@@ -105,6 +107,14 @@ const GUIDE: readonly { title: string; tips: readonly [string, string][] }[] = [
       ],
       ['Practice one tower', 'Press L to loop: finishing puts you back at the start of the same seed.'],
       [
+        'Ghost',
+        'The see-through runner is your best unpaused run on this seed. The number under the timer shows how far ahead (green, −) or behind (red, +) you are each time you get higher. Press G to hide or show it.',
+      ],
+      [
+        'Height bar',
+        'The bar on the right fills as you climb toward the exit. The white line is your ghost.',
+      ],
+      [
         'Seeds',
         'A seed number always builds the same tower with the same chest contents. Save the ones you like.',
       ],
@@ -183,6 +193,12 @@ export class PauseMenu {
       () => this.actions.toggleLoop()
     );
     loop.setAttribute('aria-pressed', String(model.looping));
+    const ghost = button(
+      seedOptions,
+      `Ghost of your best run: ${model.ghost ? 'On' : 'Off'} (G)`,
+      () => this.actions.toggleGhost()
+    );
+    ghost.setAttribute('aria-pressed', String(model.ghost));
     button(seedOptions, `Save current seed (${model.seed})`, () =>
       this.actions.saveSeed(model.seed)
     );

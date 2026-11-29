@@ -222,14 +222,23 @@ describe('storage', () => {
     expect(storage.fastest(1)).toHaveLength(1);
   });
 
-  it('keeps saved seeds but not times from the previous version', () => {
+  it('keeps saved seeds but not times from earlier versions', () => {
     const old = '{"saved":[5],"best":{"5":{"clean":10}}}';
-    const storage = new RunStorage({
-      getItem: (key) => (key === 'speedtower:v1' ? old : null),
-      setItem: () => {},
-    });
-    expect(storage.savedSeeds).toEqual([5]);
-    expect(storage.fastest(10)).toEqual([]);
+    for (const version of ['speedtower:v2', 'speedtower:v1']) {
+      const storage = new RunStorage({
+        getItem: (key) => (key === version ? old : null),
+        setItem: () => {},
+      });
+      expect(storage.savedSeeds).toEqual([5]);
+      expect(storage.fastest(10)).toEqual([]);
+      expect(storage.ghostEnabled).toBe(true);
+    }
+  });
+
+  it('remembers whether the ghost is shown', () => {
+    const store = memory();
+    new RunStorage(store).setGhostEnabled(false);
+    expect(new RunStorage(store).ghostEnabled).toBe(false);
   });
 
   it('discards malformed data', () => {

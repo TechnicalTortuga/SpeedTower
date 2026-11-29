@@ -12,6 +12,12 @@ export function formatTime(milliseconds: number): string {
   return `${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(total % 1000, 3)}`;
 }
 
+/** "−0.31" when ahead of the ghost and "+0.42" when behind it. */
+export function formatDelta(milliseconds: number): string {
+  const sign = milliseconds < 0 ? '−' : '+';
+  return `${sign}${(Math.abs(milliseconds) / 1000).toFixed(2)}`;
+}
+
 /** "Best 00:12.345", with times from paused attempts listed separately. */
 export function formatBest(times: BestTimes): string {
   const parts: string[] = [];
@@ -31,6 +37,8 @@ export interface HudModel {
   looping: boolean;
   levelMilliseconds: number;
   runMilliseconds: number;
+  /** Time behind the ghost at the latest new height; null with nothing to compare. */
+  ghostDeltaMilliseconds: number | null;
   best: BestTimes;
   /** Fastest clean level time of any seed. */
   overall: FastestTime | null;
@@ -55,7 +63,7 @@ function element(parent: HTMLElement, className: string): HTMLDivElement {
 export class Hud {
   private readonly root: HTMLDivElement;
   private readonly fields: Record<
-    'time' | 'run' | 'level' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
+    'time' | 'delta' | 'run' | 'level' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
     HTMLDivElement
   >;
   private toastTimer = 0;
@@ -65,6 +73,7 @@ export class Hud {
     const timing = element(this.root, 'hud-timing');
     this.fields = {
       time: element(timing, 'hud-time'),
+      delta: element(timing, 'hud-delta'),
       run: element(timing, 'hud-line'),
       level: element(timing, 'hud-line'),
       best: element(timing, 'hud-line'),
@@ -74,11 +83,15 @@ export class Hud {
       notice: element(this.root, 'hud-notice'),
     };
     element(this.root, 'hud-help').textContent =
-      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through / fast fall ·Q/E boosts · R reset · L loop seed · Esc pause · F3 stats';
+      'A/D move · Shift sprint · Space jump (hold for height, also off walls) · W/S climb · S drop through / fast fall · Q/E boosts · R reset · L loop seed · G ghost · Esc pause · F3 stats';
   }
 
   update(model: HudModel): void {
     this.set('time', formatTime(model.levelMilliseconds));
+    const delta = model.ghostDeltaMilliseconds;
+    this.set('delta', delta === null ? '' : `Ghost ${formatDelta(delta)}`);
+    const pace = delta !== null && delta > 0 ? 'behind' : 'ahead';
+    if (this.fields.delta.dataset.pace !== pace) this.fields.delta.dataset.pace = pace;
     this.set('run', `Run ${formatTime(model.runMilliseconds)}`);
     this.set(
       'level',

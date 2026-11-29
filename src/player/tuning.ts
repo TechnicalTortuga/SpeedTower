@@ -1,7 +1,7 @@
 /**
- * Movement tuning in block units and seconds. Jumps are higher than the limits the
- * generator assumes in src/world/reachability.ts; run climbability.test.ts after
- * changing these to confirm generated towers can still be finished.
+ * Movement tuning in block units and seconds. The generator builds to the limits in
+ * src/world/reachability.ts; after changing these, revisit those limits and run
+ * climbability.test.ts to confirm generated towers can still be finished.
  */
 export const TICK_SECONDS = 1 / 120;
 

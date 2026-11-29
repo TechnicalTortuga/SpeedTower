@@ -8,7 +8,7 @@ export const CIRCUMFERENCE = 10000;
 export const BLOCK_SIZE = 200;
 
 /** Rows in the generator; physical tower height is rows × BLOCK_SIZE. */
-export const CHUNK_HEIGHT = 50;
+export const CHUNK_HEIGHT = 72;
 
 /** Arc subdivisions per block, so wedge surfaces follow the ring instead of cutting corners. */
 export const ARC_SEGMENTS = 2;

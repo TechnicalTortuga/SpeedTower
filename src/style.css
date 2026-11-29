@@ -59,6 +59,23 @@ body {
   font-size: 14px;
 }
 
+.hud-delta {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hud-delta:empty {
+  display: none;
+}
+
+.hud-delta[data-pace='ahead'] {
+  color: #6dffa0;
+}
+
+.hud-delta[data-pace='behind'] {
+  color: #ff9d8f;
+}
+
 .hud-items {
   left: 50%;
   bottom: 48px;
@@ -108,6 +125,57 @@ body {
 }
 
 .debug-hud[hidden] {
+  display: none;
+}
+
+/* Starts below the stats panel and ends above the item and help lines. */
+.height-bar {
+  position: fixed;
+  top: 354px;
+  right: 12px;
+  bottom: 96px;
+  min-height: 90px;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: rgb(8 12 14 / 70%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.height-bar-track {
+  position: relative;
+  flex: 1;
+  width: 10px;
+  border-radius: 5px;
+  background: #2b3a41;
+}
+
+.height-bar-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: #21f3ff;
+}
+
+.height-bar-ghost {
+  position: absolute;
+  right: -8px;
+  left: -8px;
+  height: 3px;
+  margin-bottom: -1.5px;
+  background: #fff;
+}
+
+.height-bar-ghost[hidden] {
   display: none;
 }
 

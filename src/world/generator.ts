@@ -58,10 +58,16 @@ const MIN_HEIGHT = 12;
 const MIN_DEPTH = 2;
 const ATTEMPTS = 8;
 /** Rows of climbing between wide rest ledges on the main route. */
-const REST_INTERVAL = 12;
+const REST_INTERVAL = 18;
+/** Rows climbed by a ladder on the main route. */
+const MIN_LADDER_RISE = 6;
+const MAX_LADDER_RISE = 10;
 /** Empty window size that triggers a filler structure. */
 const FILL_WIDTH = 8;
 const FILL_HEIGHT = 5;
+/** No finished tower keeps an empty area this large. */
+const MAX_EMPTY_WIDTH = 10;
+const MAX_EMPTY_HEIGHT = 6;
 /** Longest side path, counting its springboard. */
 const MAX_BRANCH_PLATFORMS = 7;
 
@@ -234,8 +240,9 @@ function tryRouteHop(
 ): Surface | null {
   for (const dir of [preferred, -preferred as Direction]) {
     for (let candidate = 0; candidate < 24; candidate += 1) {
-      const rise = Math.min(maxRise, prng.nextFloat() < 0.55 ? 2 : 1);
-      const gap = prng.nextInt(1, rise === JUMP.maxRise ? 2 : 3);
+      const roll = prng.nextFloat();
+      const rise = Math.min(maxRise, roll < 0.4 ? 3 : roll < 0.85 ? 2 : 1);
+      const gap = prng.nextInt(2, rise === JUMP.maxRise ? 3 : 4);
       const length = resting ? prng.nextInt(7, 9) : prng.nextInt(3, 6);
       const oneWay = !resting && prng.nextFloat() < 0.35;
       const ramp = !resting && !oneWay && length >= 4 && prng.nextFloat() < 0.25;
@@ -268,7 +275,7 @@ function tryRouteLadder(
   dir: Direction,
   maxRise: number
 ): Surface | null {
-  const rise = prng.nextInt(4, Math.min(6, maxRise));
+  const rise = prng.nextInt(MIN_LADDER_RISE, Math.min(MAX_LADDER_RISE, maxRise));
   const length = prng.nextInt(4, 5);
   const ladderX = from.x + dir;
   const wallX = ladderX + dir;
@@ -313,7 +320,8 @@ function buildMainRoute(layout: Layout, prng: PRNG, startX: number): Surface[] |
     const preferred: Direction = prng.nextFloat() < 0.15 ? (-dir as Direction) : dir;
     let surface: Surface | null = null;
 
-    if (!climbedLadder && route.length > 1 && maxRise >= 4 && prng.nextFloat() < 0.15) {
+    const ladderFits = !climbedLadder && route.length > 1 && maxRise >= MIN_LADDER_RISE;
+    if (ladderFits && prng.nextFloat() < 0.15) {
       surface = tryRouteLadder(layout, prng, cursor, dir, maxRise);
     }
     climbedLadder = surface !== null;
@@ -328,7 +336,7 @@ function buildMainRoute(layout: Layout, prng: PRNG, startX: number): Surface[] |
 
   const rise = summitY - cursor.y;
   for (const summitDir of [dir, -dir as Direction]) {
-    for (let gap = 1; gap <= 2; gap += 1) {
+    for (let gap = 2; gap <= 3; gap += 1) {
       const summit = tryPlatform(layout, cursor, {
         rise,
         gap,
@@ -413,8 +421,8 @@ function tryBranchPlatform(
       layout,
       from,
       {
-        rise: profile === PAD_LAUNCH ? prng.nextInt(3, 4) : prng.nextInt(1, 2),
-        gap: prng.nextInt(0, 2),
+        rise: profile === PAD_LAUNCH ? prng.nextInt(4, 6) : prng.nextInt(2, 3),
+        gap: prng.nextInt(0, 3),
         length: 3,
         dir,
         type: BlockType.SOLID,
@@ -425,8 +433,8 @@ function tryBranchPlatform(
   }
   const length = prng.nextInt(2, 4);
   return tryPlatform(layout, from, {
-    rise: prng.nextFloat() < 0.8 ? 2 : 1,
-    gap: prng.nextInt(1, 2),
+    rise: prng.nextFloat() < 0.8 ? 3 : 2,
+    gap: prng.nextInt(2, 3),
     length,
     dir,
     type: BlockType.CRUMBLE_PLATFORM,
@@ -493,7 +501,7 @@ function tryBranch(
   // Steer toward a platform well above, usually on the next loop of the spiral.
   const goals = route.slice(source + 5).filter((surface) => {
     const climb = surface.y - route[source]!.y;
-    return climb >= 6 && climb <= 13;
+    return climb >= 8 && climb <= 18;
   });
   if (goals.length === 0) return false;
   const goal = goals[prng.nextInt(0, goals.length - 1)]!;
@@ -520,7 +528,7 @@ function tryExpressLadder(
   for (let index = route.length - 1; index >= source + 5; index -= 1) {
     const target = route[index]!;
     const rise = target.y - origin.y;
-    if (rise < 6 || rise > 14) continue;
+    if (rise < 8 || rise > 18) continue;
 
     // The ladder runs just outside either end of the target platform.
     for (const [x, step] of [
@@ -643,9 +651,9 @@ function tryFiller(layout: Layout, prng: PRNG, x: number, y: number): boolean {
 function fillGaps(layout: Layout, prng: PRNG): void {
   const { width, height } = layout.stage;
 
-  const isEmpty = (x: number, y: number): boolean => {
-    for (let column = x; column < x + FILL_WIDTH; column += 1) {
-      for (let row = y; row < y + FILL_HEIGHT; row += 1) {
+  const isEmpty = (x: number, y: number, columns: number, rows: number): boolean => {
+    for (let column = x; column < x + columns; column += 1) {
+      for (let row = y; row < y + rows; row += 1) {
         if (!layout.isOpen(column, row)) return false;
       }
     }
@@ -657,11 +665,36 @@ function fillGaps(layout: Layout, prng: PRNG): void {
     const shift = prng.nextInt(0, width - 1);
     for (let step = 0; step < width; step += 1) {
       const x = shift + step;
-      if (!isEmpty(x, y)) continue;
+      if (!isEmpty(x, y, FILL_WIDTH, FILL_HEIGHT)) continue;
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const fillerX = x + prng.nextInt(1, 2);
         if (tryFiller(layout, prng, fillerX, y + prng.nextInt(1, FILL_HEIGHT - 2))) break;
       }
+    }
+  }
+
+  // Jump arcs can crowd every filler out of an area, so the largest holes get a ledge.
+  for (let y = 3; y + MAX_EMPTY_HEIGHT <= height - 1; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (isEmpty(x, y, MAX_EMPTY_WIDTH, MAX_EMPTY_HEIGHT)) placeThinLedge(layout, x, y);
+    }
+  }
+}
+
+/**
+ * A jump-through ledge inside an empty area. It may sit in a route's open space
+ * because it never blocks a jump from below.
+ */
+function placeThinLedge(layout: Layout, x: number, y: number): void {
+  // Middle rows first, keeping the ledge clear of whatever borders the area.
+  for (const row of [2, 3, 1, 4]) {
+    for (let offset = 3; offset + 3 < MAX_EMPTY_WIDTH; offset += 1) {
+      const blocks = [0, 1, 2].map((step) => ({
+        x: x + offset + step,
+        y: y + row,
+        type: BlockType.ONE_WAY_PLATFORM,
+      }));
+      if (layout.tryCommit(blocks, [], true)) return;
     }
   }
 }

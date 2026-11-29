@@ -24,6 +24,7 @@ const GAME_KEYS = new Set([
   'KeyE',
   'KeyR',
   'KeyL',
+  'KeyG',
   'Escape',
 ]);
 

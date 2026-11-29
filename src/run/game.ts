@@ -5,8 +5,18 @@ import { FollowCamera } from '../rendering/follow_camera';
 import { LevelView, type LevelAssets } from '../rendering/level_view';
 import { PlayerView } from '../rendering/player_view';
 import type { GameMetrics } from '../ui/debug_hud';
-import { formatTime, Hud } from '../ui/hud';
+import { climbProgress, HeightBar } from '../ui/height_bar';
+import { formatDelta, formatTime, Hud } from '../ui/hud';
 import { PauseMenu } from '../ui/pause_menu';
+import { BlockType } from '../world/block_types';
+import {
+  ghostPose,
+  GhostRecorder,
+  stepsToMilliseconds,
+  ticksAtHeight,
+  type Ghost,
+} from './ghost';
+import type { GhostStorage } from './ghost_storage';
 import type { Level, LevelLoader } from './level_loader';
 import { LevelSession, type LevelEvent } from './level_session';
 import { RunTracker } from './run_tracker';
@@ -29,12 +39,23 @@ interface ActiveLevel extends PreparedLevel {
   session: LevelSession;
 }
 
+/** One try at the active level, from a spawn to the next. */
+interface Attempt {
+  recorder: GhostRecorder;
+  /** The best earlier run, raced during this attempt. */
+  rival: Ghost | null;
+  deltaMilliseconds: number | null;
+  startY: number;
+  exitY: number;
+}
+
 export interface GameDependencies {
   scene: THREE.Scene;
   assets: LevelAssets;
   loader: LevelLoader;
   input: KeyboardInput;
   storage: RunStorage;
+  ghosts: GhostStorage;
   uiRoot: HTMLElement;
 }
 
@@ -43,9 +64,12 @@ export class Game {
   private readonly tracker = new RunTracker();
   private readonly camera = new FollowCamera();
   private readonly playerView = new PlayerView();
+  private readonly ghostView = new PlayerView(true);
   private readonly hud: Hud;
+  private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
+  private attempt: Attempt | null = null;
   private resumeState: 'playing' | 'waiting' = 'playing';
   private active: ActiveLevel | null = null;
   private upcoming: PreparedLevel | null = null;
@@ -65,6 +89,7 @@ export class Game {
 
   constructor(private readonly dependencies: GameDependencies) {
     this.hud = new Hud(dependencies.uiRoot);
+    this.heightBar = new HeightBar(dependencies.uiRoot);
     this.menu = new PauseMenu(dependencies.uiRoot, {
       resume: () => this.resume(),
       resetLevel: () => {
@@ -75,6 +100,7 @@ export class Game {
       newSeed: () => this.startRun(randomSeed()),
       playSeed: (seed) => this.startRun(seed),
       toggleLoop: () => this.toggleLoop(),
+      toggleGhost: () => this.toggleGhost(),
       saveSeed: (seed) => {
         const stored = this.dependencies.storage.saveSeed(seed);
         this.message = stored
@@ -88,8 +114,9 @@ export class Game {
         this.showMenu();
       },
     });
-    dependencies.scene.add(this.playerView.group);
+    dependencies.scene.add(this.playerView.group, this.ghostView.group);
     this.playerView.group.visible = false;
+    this.ghostView.group.visible = false;
   }
 
   startRun(seed: number): void {
@@ -131,6 +158,7 @@ export class Game {
     }
     if (input.takePress('KeyR') && this.state === 'playing') this.resetLevel('Level reset');
     if (input.takePress('KeyL')) this.toggleLoop();
+    if (input.takePress('KeyG')) this.toggleGhost();
 
     // Mesh the next level a piece at a time so the exit only has to swap it in.
     if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
@@ -178,6 +206,8 @@ export class Game {
     this.active?.view.dispose();
     this.active = null;
     this.playerView.dispose();
+    this.ghostView.dispose();
+    this.heightBar.dispose();
     this.hud.dispose();
     this.menu.dispose();
     this.dependencies.loader.dispose();
@@ -200,7 +230,21 @@ export class Game {
       this.previous = { x: session.player.x, y: session.player.y };
       const events = session.tick(tickInput);
       this.tracker.tick();
+      this.record(session);
       for (const event of events) this.handle(event);
+    }
+  }
+
+  /** Records a timed step and compares it with the ghost when the player gets higher. */
+  private record({ player }: LevelSession): void {
+    const attempt = this.attempt;
+    if (!attempt || !this.tracker.started) return;
+    const { recorder, rival } = attempt;
+    const higher = recorder.record(player.x, player.y, player.grounded || player.climbing);
+    if (higher && rival) {
+      attempt.deltaMilliseconds = stepsToMilliseconds(
+        recorder.ticks - ticksAtHeight(rival, player.y)
+      );
     }
   }
 
@@ -238,7 +282,19 @@ export class Game {
     const result = this.tracker.completeLevel();
     const { isBest, isOverall, stored } = this.dependencies.storage.recordTime(result);
     const award = isOverall ? ' · New all-time best!' : isBest ? ' · New seed best!' : '';
-    const notes = `${award}${stored ? '' : ' (not saved)'}`;
+    let versus = '';
+    if (this.active && this.attempt) {
+      const { recorder, rival } = this.attempt;
+      if (rival && this.dependencies.storage.ghostEnabled) {
+        const delta = result.milliseconds - stepsToMilliseconds(rival.ticks);
+        versus = ` (${formatDelta(delta)} vs ghost)`;
+      }
+      const { x, y } = this.active.session.player;
+      const run = recorder.finish(x, y);
+      // Paused attempts never become the ghost, like all-time bests.
+      if (run && !result.paused) this.dependencies.ghosts.offer(result.seed, run);
+    }
+    const notes = `${versus}${award}${stored ? '' : ' (not saved)'}`;
     const summary = `Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`;
 
     if (this.looping) {
@@ -299,6 +355,22 @@ export class Game {
     this.playerView.group.visible = true;
     this.previous = { x: session.player.x, y: session.player.y };
     this.camera.snap();
+    this.startAttempt();
+  }
+
+  /** Begins recording at the spawn, racing the seed's current ghost. */
+  private startAttempt(): void {
+    if (!this.active) return;
+    const { level, session } = this.active;
+    const { x, y } = session.player;
+    const exit = level.stage.entities.find((entity) => entity.type === BlockType.PORTAL_EXIT);
+    this.attempt = {
+      recorder: new GhostRecorder(x, y),
+      rival: this.dependencies.ghosts.load(level.seed),
+      deltaMilliseconds: null,
+      startY: y,
+      exitY: exit?.y ?? level.stage.height,
+    };
   }
 
   private prepareNext(): void {
@@ -306,6 +378,8 @@ export class Game {
     this.dependencies.loader.load(nextSeed(this.tracker.seed)).then(
       (level) => {
         if (generation !== this.generation) return;
+        // Read its ghost now, so reaching the exit does not wait on storage.
+        this.dependencies.ghosts.load(level.seed);
         this.upcoming = { level, view: new LevelView(level.stage, this.dependencies.assets) };
       },
       (error: unknown) => this.fail(generation, error)
@@ -325,10 +399,24 @@ export class Game {
     if (this.state === 'paused' || this.state === 'failed') this.showMenu();
   }
 
+  private toggleGhost(): void {
+    const enabled = !this.dependencies.storage.ghostEnabled;
+    this.dependencies.storage.setGhostEnabled(enabled);
+    this.hud.toast(
+      !enabled
+        ? 'Ghost off'
+        : this.attempt?.rival
+          ? 'Ghost on'
+          : 'Ghost on — finish without pausing to record one'
+    );
+    if (this.state === 'paused' || this.state === 'failed') this.showMenu();
+  }
+
   private resetLevel(message: string): void {
     if (!this.active) return;
     this.active.session.reset();
     this.tracker.resetLevel();
+    this.startAttempt();
     const { x, y } = this.active.session.player;
     this.previous = { x, y };
     this.camera.snap();
@@ -365,6 +453,7 @@ export class Game {
       previousSeed: this.tracker.previousSeed,
       canResume: this.state === 'paused',
       looping: this.looping,
+      ghost: storage.ghostEnabled,
       message: this.message,
       saved: storage.savedSeeds.map((seed) => ({ seed, best: storage.bestTimes(seed) })),
       fastest: storage.fastest(FASTEST_SHOWN),
@@ -397,14 +486,17 @@ export class Game {
         columns
       );
       this.camera.update(camera, x, y, columns, elapsed);
+      this.drawGhost(y, blend, columns);
     }
 
+    const ghostShown = this.dependencies.storage.ghostEnabled;
     this.hud.update({
       level: this.tracker.level,
       seed: this.tracker.seed,
       looping: this.looping,
       levelMilliseconds: this.tracker.levelMilliseconds,
       runMilliseconds: this.tracker.runMilliseconds,
+      ghostDeltaMilliseconds: ghostShown ? (this.attempt?.deltaMilliseconds ?? null) : null,
       best: this.dependencies.storage.bestTimes(this.tracker.seed),
       overall: this.dependencies.storage.fastest(1)[0] ?? null,
       height: active?.session.player.y ?? 0,
@@ -422,5 +514,28 @@ export class Game {
             ? 'Preparing next level…'
             : '',
     });
+  }
+
+  /** Places the ghost at the same moment as the drawn player and updates the height bar. */
+  private drawGhost(playerY: number, blend: number, columns: number): void {
+    const attempt = this.attempt;
+    if (!attempt) return;
+    const { recorder, startY, exitY } = attempt;
+    const rival = this.dependencies.storage.ghostEnabled ? attempt.rival : null;
+    // The player is drawn between the last two steps, so the ghost is too.
+    const pose = rival ? ghostPose(rival, recorder.ticks - 1 + blend) : null;
+
+    this.ghostView.group.visible = pose !== null;
+    if (pose) {
+      this.ghostView.update(
+        { ...pose, shield: false, speedBoost: false, jumpBoost: false },
+        columns
+      );
+    }
+    this.heightBar.update(
+      climbProgress(playerY, startY, exitY),
+      // A ghost that has finished stays marked at the top.
+      !rival ? null : pose ? climbProgress(pose.y, startY, exitY) : 1
+    );
   }
 }

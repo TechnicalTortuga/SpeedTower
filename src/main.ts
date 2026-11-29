@@ -4,6 +4,7 @@ import { KeyboardInput } from './player/input';
 import { loadLevelAssets, materialSamples } from './rendering/level_view';
 import { createScene } from './rendering/scene';
 import { Game } from './run/game';
+import { GhostStorage } from './run/ghost_storage';
 import { LevelLoader } from './run/level_loader';
 import { RunStorage } from './run/storage';
 import { BLOCK_SIZE, CHUNK_HEIGHT, CIRCUMFERENCE, DEFAULT_SEED } from './shared/constants';
@@ -69,6 +70,7 @@ game = new Game({
   loader: new LevelLoader(columns, CHUNK_HEIGHT),
   input,
   storage: new RunStorage(browserStorage()),
+  ghosts: new GhostStorage(browserStorage()),
   uiRoot: document.body,
 });
 debugHud = new DebugHud(document.body);

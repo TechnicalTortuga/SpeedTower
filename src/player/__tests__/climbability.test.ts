@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { LevelSession } from '../../run/level_session';
+import { CHUNK_HEIGHT } from '../../shared/constants';
 import { BlockType } from '../../world/block_types';
 import { generateStage } from '../../world/generator';
 import { VoxelStage } from '../../world/stage';
@@ -147,7 +148,9 @@ describe('generated towers with the real controller', () => {
   it('can all be finished without boosts or shortcuts', () => {
     const failed: number[] = [];
     for (let seed = 0; seed < 20; seed += 1) {
-      const stage = withoutShortcuts(generateStage(seed, { width: 50, height: 50 }));
+      const stage = withoutShortcuts(
+        generateStage(seed, { width: 50, height: CHUNK_HEIGHT })
+      );
       if (!canFinish(stage, seed)) failed.push(seed);
     }
     expect(failed).toEqual([]);
