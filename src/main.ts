@@ -5,10 +5,15 @@ import { KeyBindings } from './player/keybindings';
 import { loadLevelAssets, materialSamples } from './rendering/level_view';
 import { createScene } from './rendering/scene';
 import { Game } from './run/game';
+import { GameAudio } from './run/audio';
+import { AppMenu } from './ui/app_menu';
+import type { RunSpec } from './run/modes';
+import { HeightSky } from './lighting/sky';
+import { preloadLocalArt } from './lighting/pixel_materials';
 import { GhostStorage } from './run/ghost_storage';
 import { LevelLoader } from './run/level_loader';
 import { RunStorage } from './run/storage';
-import { BLOCK_SIZE, CHUNK_HEIGHT, CIRCUMFERENCE, DEFAULT_SEED } from './shared/constants';
+import { BLOCK_SIZE, CHUNK_HEIGHT, CIRCUMFERENCE } from './shared/constants';
 import { DebugHud } from './ui/debug_hud';
 import { getCoreDimensions } from './world/generator';
 import { VoxelStage } from './world/stage';
@@ -19,6 +24,7 @@ if (!container) throw new Error('Missing #scene-root');
 const columns = Math.max(1, Math.round(CIRCUMFERENCE / BLOCK_SIZE));
 // Every level has the same footprint, so one core serves them all.
 const core = getCoreDimensions(new VoxelStage(0, columns, CHUNK_HEIGHT), BLOCK_SIZE);
+await preloadLocalArt();
 const blockMaterial = createBlockMaterial();
 const assets = await loadLevelAssets(blockMaterial);
 
@@ -33,6 +39,7 @@ function browserStorage(): Storage | null {
 
 let game: Game | null = null;
 let debugHud: DebugHud | null = null;
+let sky: HeightSky | null = null;
 const bindings = new KeyBindings(browserStorage());
 const input = new KeyboardInput(bindings);
 const view = createScene(container, {
@@ -40,6 +47,7 @@ const view = createScene(container, {
   coreHeight: core.height,
   onFrame: (elapsed, camera) => {
     game?.frame(performance.now() / 1000, camera);
+    sky?.update(camera, game?.altitude ?? 0);
     updateSharedUniforms(elapsed, camera);
   },
   onRendered: (renderMs) => {
@@ -66,17 +74,25 @@ const view = createScene(container, {
 });
 
 const detachInput = input.attach(window);
-game = new Game({
-  scene: view.scene,
-  assets,
-  loader: new LevelLoader(columns, CHUNK_HEIGHT),
-  input,
-  bindings,
-  storage: new RunStorage(browserStorage()),
-  ghosts: new GhostStorage(browserStorage()),
-  uiRoot: document.body,
-});
-debugHud = new DebugHud(document.body);
+sky = new HeightSky(view.scene);
+const audio = new GameAudio(browserStorage());
+const storage = new RunStorage(browserStorage());
+const ghosts = new GhostStorage(browserStorage());
+function closeRun(): void {
+  game?.dispose(); game = null;
+  debugHud?.dispose(); debugHud = null;
+  input.clear();
+}
+function start(spec: RunSpec): void {
+  closeRun(); menu.hide();
+  game = new Game({ scene: view.scene, assets, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
+    onExit: () => { closeRun(); menu.home(); },
+    onComplete: (milliseconds, seed) => { closeRun(); menu.results(spec, milliseconds, seed); }
+  });
+  debugHud = new DebugHud(document.body);
+  game.startRun(spec.seed);
+}
+const menu = new AppMenu(document.body, audio, start);
 
 /** Keys released while the page is unfocused never report it, so drop them and pause. */
 const suspend = (): void => {
@@ -90,7 +106,6 @@ window.addEventListener('blur', suspend);
 document.addEventListener('visibilitychange', onVisibilityChange);
 
 view.renderer.compile(materialSamples(assets), view.camera, view.scene);
-game.startRun(DEFAULT_SEED);
 view.start();
 
 if (import.meta.hot) {
@@ -98,8 +113,8 @@ if (import.meta.hot) {
     window.removeEventListener('blur', suspend);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     detachInput();
-    game?.dispose();
-    debugHud?.dispose();
+    closeRun();
+    menu.dispose(); audio.dispose(); sky?.dispose();
     assets.dispose();
     blockMaterial.dispose();
     view.dispose();

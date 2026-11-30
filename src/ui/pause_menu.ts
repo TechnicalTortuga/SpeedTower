@@ -7,6 +7,7 @@ import { formatBest, formatTime } from './hud';
 
 export interface PauseActions {
   resume(): void;
+  exit?(): void;
   resetLevel(): void;
   restartRun(): void;
   newSeed(): void;
@@ -199,6 +200,7 @@ export class PauseMenu {
       }
     );
     playPrevious.disabled = previous === null;
+    if (this.actions.exit) button(main, 'Main menu', () => this.actions.exit?.());
     button(main, 'Controls', () => {
       this.view = 'controls';
       this.show(model);

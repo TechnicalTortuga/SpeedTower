@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelTile } from '../lighting/pixel_materials';
 import { loadLadderGeometries, createLadderBuilder } from '../meshing/ladder';
 import { Layer, type BlockGrid, type CustomBlockBuilder } from '../meshing/layer';
 import { createCellModelBuilder } from '../meshing/model';
@@ -51,6 +52,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     loadPlatformGeometries(),
     loadLadderGeometries(),
   ]);
+  const ladderBuilder = createLadderBuilder(ladder);
   const builders = new Map<BlockType, CustomBlockBuilder>([
     [BlockType.HAZARD_SPIKE, createSpikeBuilder(spike)],
     [BlockType.RAMP_UP_RIGHT, createRampBuilder(ramp)],
@@ -58,23 +60,25 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     // half turn; mirroring X leaves it unchanged.
     [BlockType.RAMP_UP_LEFT, createCellModelBuilder(ramp, { rotationYOffset: -Math.PI / 2 })],
     [BlockType.ONE_WAY_PLATFORM, createPlatformBuilder(platform)],
-    [BlockType.VINES, createLadderBuilder(ladder)],
+    [BlockType.VINES, (cell) => ladderBuilder(cell).map(part => ({ ...part, color: 0xc9a36b }))],
   ]);
 
-  const glow = (color: number): THREE.Material =>
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45 });
+  const metal = pixelTile('metal'), boost = pixelTile('boost'), crumbling = pixelTile('stone');
+  const glow = (color: number, map?: THREE.Texture): THREE.Material =>
+    new THREE.MeshStandardMaterial({ color, map, emissive: color, emissiveIntensity: 0.3 });
   const crumbleMaterial = new THREE.MeshStandardMaterial({
+    map: crumbling,
     color: 0xc98a45,
     vertexColors: true,
     roughness: 0.95,
   });
   const chest = {
     geometry: new THREE.BoxGeometry(0.7 * BLOCK_SIZE, 0.55 * BLOCK_SIZE, 0.6 * BLOCK_SIZE),
-    material: glow(0xffc21a),
+    material: glow(0xffc21a, metal),
   };
   const pad = {
     geometry: new THREE.BoxGeometry(0.9 * BLOCK_SIZE, 0.25 * BLOCK_SIZE, 0.9 * BLOCK_SIZE),
-    material: glow(0x2ee66b),
+    material: glow(0x2ee66b, boost),
   };
   const portalGeometry = new THREE.TorusGeometry(0.75 * BLOCK_SIZE, 0.14 * BLOCK_SIZE, 12, 32);
   const startMaterial = glow(0x4f6bff);
@@ -91,6 +95,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     exitMaterial,
     dispose() {
       for (const resource of [
+        metal, boost, crumbling,
         crumbleMaterial,
         chest.geometry,
         chest.material,

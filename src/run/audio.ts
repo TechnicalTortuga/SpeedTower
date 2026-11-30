@@ -1,0 +1,39 @@
+export interface AudioOptions { volume: number; muted: boolean }
+const KEY = 'speedtower.audio.v1';
+export class GameAudio {
+  private context: AudioContext | null = null;
+  options: AudioOptions = { volume: 0.45, muted: false };
+  constructor(private readonly storage: Storage | null) {
+    try {
+      const saved = JSON.parse(storage?.getItem(KEY) ?? 'null') as Partial<AudioOptions> | null;
+      if (saved && typeof saved.volume === 'number' && Number.isFinite(saved.volume)) {
+        this.options = { volume: Math.max(0, Math.min(1, saved.volume)), muted: saved.muted === true };
+      }
+    } catch { /* private browsing and invalid data keep defaults */ }
+  }
+  set(options: AudioOptions): void {
+    this.options = { volume: Math.max(0, Math.min(1, options.volume)), muted: options.muted };
+    try { this.storage?.setItem(KEY, JSON.stringify(this.options)); } catch { /* optional persistence */ }
+  }
+  cue(kind: 'click' | 'jump' | 'land' | 'boost' | 'complete'): void {
+    if (this.options.muted || this.options.volume === 0 || typeof AudioContext === 'undefined') return;
+    try {
+      const context = this.context ??= new AudioContext();
+      if (context.state === 'suspended') void context.resume().catch(() => {});
+      if (context.state !== 'running') return;
+      const tone = context.createOscillator(), gain = context.createGain();
+      const now = context.currentTime;
+      const tones = { click: 320, jump: 430, land: 100, boost: 660, complete: 880 };
+      const length = kind === 'complete' ? 0.34 : 0.075;
+      tone.type = 'triangle';
+      tone.frequency.setValueAtTime(tones[kind], now);
+      tone.frequency.exponentialRampToValueAtTime(tones[kind] * 0.65, now + length);
+      gain.gain.setValueAtTime(Math.max(0.001, this.options.volume * 0.09), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + length);
+      tone.connect(gain).connect(context.destination);
+      tone.start(); tone.stop(now + length);
+      tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+    } catch { /* audio is optional */ }
+  }
+  dispose(): void { if (this.context) void this.context.close().catch(() => {}); }
+}

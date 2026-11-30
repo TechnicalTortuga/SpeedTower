@@ -12,3 +12,6 @@ test-results/
 .env.*
 !.env.example
 *.log
+
+# Local licensed assets; never redistribute standalone.
+/public/local-art/

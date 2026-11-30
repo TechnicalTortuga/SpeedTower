@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelTile } from '../pixel_materials';
 import blockFragmentSource from './block.frag.glsl?raw';
 import blockVertexSource from './block.vert.glsl?raw';
 import commonSource from './common.glsl?raw';
@@ -32,10 +33,12 @@ export function createShaderMaterial(options: ShaderMaterialOptions): THREE.Shad
 }
 
 export function createBlockMaterial(): THREE.ShaderMaterial {
-  return createShaderMaterial({
-    vertexShader: blockVertexSource,
-    fragmentShader: blockFragmentSource,
+  const stone = pixelTile('stone'), wood = pixelTile('wood'), metal = pixelTile('metal');
+  const material = createShaderMaterial({ vertexShader: blockVertexSource, fragmentShader: blockFragmentSource,
+    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal } }
   });
+  material.addEventListener('dispose', () => { stone.dispose(); wood.dispose(); metal.dispose(); });
+  return material;
 }
 
 export function updateSharedUniforms(elapsed: number, camera: THREE.Camera): void {

@@ -1,4 +1,7 @@
 import type * as THREE from 'three';
+import { MotionParticles } from '../rendering/particles';
+import { climbAltitude, runEnds, type RunMode } from './modes';
+import type { GameAudio } from './audio';
 import type { KeyboardInput } from '../player/input';
 import type { KeyBindings } from '../player/keybindings';
 import { TICK_SECONDS } from '../player/tuning';
@@ -30,7 +33,7 @@ const MAX_FRAME_SECONDS = 0.25;
 /** Entries in the pause menu's list of fastest times. */
 const FASTEST_SHOWN = 10;
 
-type State = 'loading' | 'playing' | 'waiting' | 'paused' | 'failed';
+type State = 'loading' | 'playing' | 'waiting' | 'paused' | 'failed' | 'complete';
 
 interface PreparedLevel {
   level: Level;
@@ -60,6 +63,10 @@ export interface GameDependencies {
   storage: RunStorage;
   ghosts: GhostStorage;
   uiRoot: HTMLElement;
+  mode: RunMode;
+  audio: GameAudio;
+  onExit(): void;
+  onComplete(milliseconds: number, seed: number): void;
 }
 
 /** Drives the run: fixed-step simulation, level transitions and menus. */
@@ -69,6 +76,8 @@ export class Game {
   private readonly playerView = new PlayerView();
   private readonly ghostView = new PlayerView(true);
   private readonly hud: Hud;
+  private readonly particles: MotionParticles;
+  get altitude(): number { return climbAltitude(this.tracker.level, this.active?.session.player.y ?? 0, this.active?.level.stage.height ?? 72); }
   private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
@@ -91,10 +100,12 @@ export class Game {
   simulationMs = 0;
 
   constructor(private readonly dependencies: GameDependencies) {
+    this.particles = new MotionParticles(dependencies.scene);
     this.hud = new Hud(dependencies.uiRoot, dependencies.bindings);
     this.heightBar = new HeightBar(dependencies.uiRoot);
     const menuActions: PauseActions = {
       resume: () => this.resume(),
+      exit: () => dependencies.onExit(),
       resetLevel: () => {
         this.resume();
         this.resetLevel('Level reset');
@@ -135,6 +146,7 @@ export class Game {
     const generation = this.discardUpcoming();
     this.menu.hide();
     this.blurMenu();
+    this.dependencies.input.clear();
     this.state = 'loading';
     this.dependencies.loader.load(seed).then(
       (level) => {
@@ -218,6 +230,7 @@ export class Game {
     this.discardUpcoming();
     this.active?.view.dispose();
     this.active = null;
+    this.particles.dispose();
     this.playerView.dispose();
     this.ghostView.dispose();
     this.heightBar.dispose();
@@ -241,7 +254,11 @@ export class Game {
       }
       const { session } = this.active;
       this.previous = { x: session.player.x, y: session.player.y };
+      const before = { ...session.player };
       const events = session.tick(tickInput);
+      const effect = this.particles.tick(before, session.player, this.active.level.stage.width, TICK_SECONDS);
+      if (effect === 'land') this.dependencies.audio.cue('land');
+      if (effect === 'jump' || effect === 'wall') this.dependencies.audio.cue('jump');
       this.tracker.tick();
       this.record(session);
       for (const event of events) this.handle(event);
@@ -274,6 +291,7 @@ export class Game {
         );
         break;
       case 'boost':
+        this.dependencies.audio.cue('boost');
         this.hud.toast(`${event.kind} boost!`);
         break;
       case 'boostRejected':
@@ -318,6 +336,13 @@ export class Game {
     if (this.looping) {
       // The same level restarts in place, so there is nothing to load.
       this.resetLevel(summary);
+      return;
+    }
+    this.dependencies.audio.cue('complete');
+    if (runEnds(this.dependencies.mode, this.looping)) {
+      this.state = 'complete';
+      this.discardUpcoming();
+      queueMicrotask(() => this.dependencies.onComplete(result.milliseconds, result.seed));
       return;
     }
     this.hud.toast(summary);
@@ -366,6 +391,7 @@ export class Game {
   }
 
   private install(prepared: PreparedLevel): void {
+    this.particles.clear();
     this.active?.view.dispose();
     const session = new LevelSession(prepared.level.seed, prepared.level.stage);
     this.active = { ...prepared, session };
@@ -392,6 +418,7 @@ export class Game {
   }
 
   private prepareNext(): void {
+    if (this.dependencies.mode === 'finite') return;
     const generation = this.generation;
     this.dependencies.loader.load(nextSeed(this.tracker.seed)).then(
       (level) => {
@@ -432,6 +459,7 @@ export class Game {
 
   private resetLevel(message: string): void {
     if (!this.active) return;
+    this.particles.clear();
     this.active.session.reset();
     this.tracker.resetLevel();
     this.startAttempt();
@@ -479,6 +507,7 @@ export class Game {
   }
 
   private draw(camera: THREE.PerspectiveCamera, elapsed: number): void {
+    if (this.state === 'playing') this.particles.update(elapsed);
     const active = this.active;
     if (!active) {
       this.camera.update(camera, 0, 0, 1, elapsed);
@@ -497,6 +526,7 @@ export class Game {
           x,
           y,
           facing: player.facing,
+          grounded: player.grounded, climbing: player.climbing, vx: player.vx, vy: player.vy, wallSide: player.wallSide,
           shield: boosts.shield,
           speedBoost: boosts.remaining('speed') > 0,
           jumpBoost: boosts.remaining('jump') > 0,
@@ -517,7 +547,7 @@ export class Game {
       ghostDeltaMilliseconds: ghostShown ? (this.attempt?.deltaMilliseconds ?? null) : null,
       best: this.dependencies.storage.bestTimes(this.tracker.seed),
       overall: this.dependencies.storage.fastest(1)[0] ?? null,
-      height: active?.session.player.y ?? 0,
+      height: this.altitude,
       slots: active?.session.boosts.slots ?? [null, null],
       shield: active?.session.boosts.shield ?? false,
       invincibleSeconds: active?.session.boosts.invincibleSeconds ?? 0,

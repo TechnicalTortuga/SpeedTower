@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { pixelTile } from '../lighting/pixel_materials';
+import { BLOCK_SIZE } from '../shared/constants';
 
 export interface SceneHandle {
   scene: THREE.Scene;
@@ -41,7 +43,10 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   scene.add(sun);
 
   const coreGeometry = new THREE.CylinderGeometry(coreRadius, coreRadius, coreHeight, 96);
+  const stone = pixelTile('stone');
+  stone.repeat.set(Math.round(2 * Math.PI * coreRadius / (2 * BLOCK_SIZE)), Math.round(coreHeight / (2 * BLOCK_SIZE)));
   const coreMaterial = new THREE.MeshStandardMaterial({
+    map: stone,
     color: 0xffffff,
     roughness: 0.85,
     metalness: 0.05,
@@ -82,6 +87,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     cancelAnimationFrame(frameId);
     frameId = 0;
     window.removeEventListener('resize', resize);
+    stone.dispose();
     coreGeometry.dispose();
     coreMaterial.dispose();
     renderer.dispose();
