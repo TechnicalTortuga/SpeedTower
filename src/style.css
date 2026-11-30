@@ -19,3 +19,457 @@ body {
 #scene-root canvas {
   display: block;
 }
+
+body {
+  color: #f2f6f4;
+  font-family: system-ui, sans-serif;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud > div {
+  position: absolute;
+}
+
+.hud-timing,
+.hud-items,
+.hud-help {
+  padding: 8px 12px;
+  background: rgb(8 12 14 / 70%);
+  border-radius: 6px;
+}
+
+.hud-timing {
+  top: 12px;
+  left: 12px;
+}
+
+.hud-time {
+  font-size: 32px;
+  font-weight: 700;
+}
+
+.hud-line {
+  font-size: 14px;
+}
+
+.hud-delta {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hud-delta:empty {
+  display: none;
+}
+
+.hud-delta[data-pace='ahead'] {
+  color: #6dffa0;
+}
+
+.hud-delta[data-pace='behind'] {
+  color: #ff9d8f;
+}
+
+.hud-items {
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  white-space: pre;
+  font-weight: 600;
+}
+
+.hud-help {
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  font-size: 12px;
+}
+
+.hud-toast,
+.hud-notice {
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 700;
+}
+
+.hud-toast {
+  top: 18%;
+  font-size: 22px;
+}
+
+.hud-notice {
+  top: 45%;
+  font-size: 28px;
+}
+
+.debug-hud {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgb(8 12 14 / 70%);
+  color: #b8f5c8;
+  font: 12px/1.45 ui-monospace, Consolas, monospace;
+  pointer-events: none;
+}
+
+.debug-hud[hidden] {
+  display: none;
+}
+
+/* Starts below the stats panel and ends above the item and help lines. */
+.height-bar {
+  position: fixed;
+  top: 354px;
+  right: 12px;
+  bottom: 96px;
+  min-height: 90px;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: rgb(8 12 14 / 70%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.height-bar-track {
+  position: relative;
+  flex: 1;
+  width: 10px;
+  border-radius: 5px;
+  background: #2b3a41;
+}
+
+.height-bar-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: #21f3ff;
+}
+
+.height-bar-ghost {
+  position: absolute;
+  right: -8px;
+  left: -8px;
+  height: 3px;
+  margin-bottom: -1.5px;
+  background: #fff;
+}
+
+.height-bar-ghost[hidden] {
+  display: none;
+}
+
+.pause-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+  background: rgb(4 8 10 / 65%);
+}
+
+.pause-menu[hidden] {
+  display: none;
+}
+
+.pause-panel,
+.pause-guide {
+  max-height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 20px 24px;
+  background: #1d272c;
+  border: 1px solid #3d4d55;
+  border-radius: 10px;
+}
+
+.pause-panel {
+  flex: 0 1 460px;
+}
+
+.pause-guide {
+  flex: 0 1 440px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pause-panel h2,
+.pause-panel h3,
+.pause-guide h2,
+.pause-guide h3 {
+  margin: 0 0 8px;
+}
+
+.pause-panel h3,
+.pause-guide h3 {
+  margin-top: 16px;
+  font-size: 15px;
+}
+
+.pause-guide h3 {
+  color: #6fd8ff;
+}
+
+.pause-guide dl {
+  margin: 0;
+}
+
+.pause-guide dt {
+  font-weight: 700;
+}
+
+.pause-guide dd {
+  margin: 0 0 8px;
+  color: #c3d0d4;
+}
+
+/* Narrow windows stack the guide under the menu and scroll them together. */
+@media (max-width: 760px) {
+  .pause-menu {
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+
+  .pause-panel,
+  .pause-guide {
+    flex: none;
+    width: 100%;
+    max-width: 460px;
+    max-height: none;
+  }
+}
+
+.pause-buttons {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.pause-panel button,
+.pause-panel input,
+.control-button {
+  padding: 7px 10px;
+  border: 1px solid #4a5d66;
+  border-radius: 5px;
+  background: #27343a;
+  color: inherit;
+  font: inherit;
+}
+
+.pause-panel button,
+.control-button {
+  cursor: pointer;
+}
+
+.pause-panel button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.pause-panel button:not(:disabled):hover,
+.pause-panel button:focus-visible,
+.control-button:hover,
+.control-button:focus-visible,
+.control-button[aria-pressed='true'] {
+  border-color: #6fd8ff;
+}
+
+.pause-panel form,
+.pause-panel li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.pause-panel input,
+.pause-panel li span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pause-panel ul,
+.pause-panel ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.pause-message:empty,
+.pause-error:empty {
+  display: none;
+}
+
+.pause-error {
+  color: #ff9d8f;
+}
+
+/* The controls screen. --u is one key unit, shrunk until the keyboard fits. */
+.controls {
+  --u: min(46px, calc((100vw - 112px) / 22.5));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 20px 24px;
+  background: #1d272c;
+  border: 1px solid #3d4d55;
+  border-radius: 10px;
+}
+
+.controls > * {
+  flex: none;
+}
+
+.controls h2,
+.controls p {
+  margin: 0;
+}
+
+/* Long messages wrap instead of widening the panel. */
+.controls p {
+  max-width: calc(var(--u) * 22.5);
+}
+
+.controls-status {
+  min-height: 1.4em;
+}
+
+.keyboard {
+  position: relative;
+  width: calc(var(--u) * var(--columns));
+  height: calc(var(--u) * var(--rows));
+}
+
+.key {
+  position: absolute;
+  top: calc(var(--u) * var(--y));
+  left: calc(var(--u) * var(--x));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  width: calc(var(--u) * var(--width) - 3px);
+  height: calc(var(--u) * var(--height) - 3px);
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 45%);
+  border-radius: 4px;
+  font: 600 calc(var(--u) * 0.26) / 1.1 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.key small {
+  font-size: calc(var(--u) * 0.2);
+  font-weight: 500;
+}
+
+.key:hover,
+.key:focus-visible,
+.key[data-selected] {
+  outline: 2px solid #fff;
+}
+
+.controls [data-state='free'] {
+  --swatch: #7fdc9a;
+}
+
+.controls [data-state='assigned'] {
+  --swatch: #ffb14d;
+}
+
+.controls [data-state='overlap'] {
+  --swatch: #ff6b5e;
+}
+
+.controls [data-state='locked'] {
+  --swatch: #8a979e;
+}
+
+.key[data-state] {
+  background: var(--swatch);
+  color: #0b1210;
+}
+
+.controls-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+
+.controls-legend span::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--swatch);
+  vertical-align: -1px;
+}
+
+.controls .controls-warning {
+  color: #ff9d8f;
+  font-size: 13px;
+}
+
+.controls-bindings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 6px 20px;
+  /* Takes its width from the keyboard rather than widening the panel. */
+  width: calc(var(--u) * 22.5);
+  font-size: 14px;
+}
+
+.controls-bindings div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.controls-bindings span {
+  flex: 1;
+}
+
+.controls-bindings button {
+  width: 100px;
+}
+
+.controls-footer {
+  display: flex;
+  gap: 8px;
+}
