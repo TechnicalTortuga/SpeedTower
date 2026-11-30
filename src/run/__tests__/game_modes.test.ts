@@ -83,6 +83,7 @@ describe('app-to-run integration',()=>{
     expect(load.mock.calls.length).toBeGreaterThan(3);
     expect(load.mock.calls[1]![0]).toBe(nextSeed(13327));
     expect(game.altitude).toBeGreaterThan(24);
+    expect(game.stageOffset).toBeGreaterThanOrEqual(24);
     game.dispose();
   });
 });

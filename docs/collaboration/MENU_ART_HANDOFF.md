@@ -21,3 +21,13 @@ Audio: master volume and mute persist locally, with simple generated UI/gameplay
 - Omar: review material mappings, sprite presentation, particle draw order, and actual art import.
 - Adrian: review seamless endless chunk streaming versus portal-based ascent and any finite authored endings beyond the generated summit.
 - Alex: bring the final sprite and texture pack; verify key movement and visual read against real assets.
+
+## Dedicated title scene and world atmosphere
+
+The title menu now renders its own non-playable scene and camera using the shared viewport/renderer. Its tower is a decorative composition (not a generated run). Home, mode choice, seed selection, Options and results share a full-screen menu vocabulary, with visible focus, Enter/arrow navigation, and Escape/back. Starting a run switches to the existing gameplay scene; leaving or completing a run restores the title scene.
+
+Runtime plains are flattened at the tower foundation and tessellated as a low-poly terrain grid. Two hazed mountain ridge bands and four altitude-based banks of original pixelated clouds are presentation-only. The landscape is offset by the completed stages' height in endless mode, so the terrain and clouds recede below higher portal-linked towers. It is not new collision geometry or seamless streaming. The title composition uses a farther ridge layout to leave its base in view.
+
+Jump pads now use shared ring and column geometries with a reusable additive, depth-tested effects shader (src/lighting/effects.ts and shaders/effect.*.glsl). No collision, pad trigger, boost power, or generator logic changed. Materials share the existing clock and are disposed with level assets. This shader can be adapted for future energy effects without touching gameplay.
+
+Existing local licensed PSX art remains ignored; no new third-party art was added. Sprite and music still await the project assets.
