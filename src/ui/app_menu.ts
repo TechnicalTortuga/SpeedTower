@@ -6,82 +6,98 @@ import { formatTime } from './hud';
 
 export class AppMenu {
   private readonly root: HTMLElement;
+  private back: (()=>void)|null=null;
   constructor(parent: HTMLElement, private readonly audio: GameAudio, private readonly start: (spec: RunSpec) => void) {
-    this.root = create(parent, 'section');
-    this.root.className = 'app-menu';
+    this.root = create(parent,'main');
+    this.root.className='app-menu';this.root.setAttribute('aria-label','SpeedTower title menu');
+    this.root.addEventListener('keydown',this.navigate);
     this.home();
   }
-  private panel(title: string, subtitle: string): HTMLElement {
-    this.root.hidden = false;
-    this.root.replaceChildren();
-    const panel = create(this.root, 'div');
-    panel.className = 'app-panel';
-    create(panel, 'p', 'GROUP 07  /  ASCENT').className = 'app-kicker';
-    create(panel, 'h1', title);
-    create(panel, 'p', subtitle).className = 'app-subtitle';
-    return panel;
-  }
-  private action(parent: HTMLElement, label: string, action: () => void): void {
-    button(parent, label, () => { this.audio.cue('click'); action(); });
-  }
-  home(): void {
-    const panel = this.panel('SPEEDTOWER', 'Climb the keep. Race the sky.');
-    this.action(panel, 'PLAY  ›', () => this.play());
-    this.action(panel, 'OPTIONS', () => this.options());
-    create(panel, 'small', 'A procedural tower climbing game');
-  }
-  private play(): void {
-    const panel = this.panel('PLAY', 'Choose how far the climb takes you.');
-    this.action(panel, 'SEEDED TOWERS  ›', () => this.seeds());
-    create(panel, 'p', 'Race a fixed tower from start to summit.');
-    this.action(panel, 'ENDLESS ASCENT  ›', () => this.start({ mode: 'endless', seed: randomSeed() }));
-    create(panel, 'p', 'Each summit opens the next deterministic tower. No final stage.');
-    this.action(panel, '‹ BACK', () => this.home());
-  }
-  private seeds(): void {
-    const panel = this.panel('SELECT TOWER', 'Each seed has a summit and a best time.');
-    for (const level of CAMPAIGN_SEEDS) {
-      this.action(panel, level.name + '  /  ' + level.seed, () => this.start({ mode: 'finite', seed: level.seed }));
+  private navigate=(event:KeyboardEvent):void=>{
+    if(event.key==='Escape' && this.back){event.preventDefault();event.stopPropagation();this.back();return;}
+    if(event.target instanceof HTMLInputElement)return;
+    if(event.key==='Enter' && event.target instanceof HTMLButtonElement){
+      event.preventDefault();event.stopPropagation();event.target.click();return;
     }
-    const form = create(panel, 'form');
-    const input = create(form, 'input');
-    input.placeholder = 'Custom seed'; input.inputMode = 'numeric';
-    input.setAttribute('aria-label', 'Custom seed');
-    create(form, 'button', 'PLAY SEED').type = 'submit';
-    const error = create(panel, 'p');
-    error.setAttribute('role', 'alert');
-    form.addEventListener('submit', (event) => {
+    if(event.key!=='ArrowDown' && event.key!=='ArrowUp')return;
+    const buttons=[...this.root.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+    if(!buttons.length)return;
+    event.preventDefault();event.stopPropagation();
+    const index=buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next=event.key==='ArrowDown'?(index+1)%buttons.length:(index<=0?buttons.length-1:index-1);
+    buttons[next]?.focus();
+  };
+  private panel(screen:string,title:string,subtitle='',back:(()=>void)|null=null):HTMLElement {
+    this.root.hidden=false;this.root.dataset.screen=screen;this.back=back;this.root.replaceChildren();
+    const panel=create(this.root,'section');panel.className='app-panel';
+    if(screen==='home'){
+      const h=create(panel,'h1');h.setAttribute('aria-label','SpeedTower');
+      create(h,'span','SPEED');create(h,'span','TOWER');
+    }else{
+      create(panel,'p','SPEEDTOWER').className='app-kicker';
+      create(panel,'h1',title);
+    }
+    if(subtitle)create(panel,'p',subtitle).className='app-subtitle';
+    const nav=create(panel,'div');nav.className='app-actions';
+    queueMicrotask(()=>{if(!this.root.hidden)nav.querySelector('button')?.focus({preventScroll:true});});
+    return nav;
+  }
+  private action(parent:HTMLElement,label:string,action:()=>void,description?:string):HTMLButtonElement{
+    const btn=button(parent,label,()=>{this.audio.cue('click');action()});
+    btn.className='app-action';
+    if(description){const desc=create(btn,'span',description);desc.className='app-action-description';}
+    return btn;
+  }
+  home():void{
+    const panel=this.panel('home','SPEEDTOWER');
+    this.action(panel,'Play',()=>this.play());
+    this.action(panel,'Options',()=>this.options());
+  }
+  private play():void{
+    const panel=this.panel('play','PLAY','',()=>this.home());
+    this.action(panel,'Seeded towers',()=>this.seeds(),'Reach the summit.');
+    this.action(panel,'Endless ascent',()=>this.start({mode:'endless',seed:randomSeed()}),'No final tower.');
+    this.action(panel,'Back',()=>this.home()).classList.add('app-back');
+  }
+  private seeds():void{
+    const panel=this.panel('seeds','SELECT TOWER','',()=>this.play());
+    for(const level of CAMPAIGN_SEEDS){
+      this.action(panel,level.name,()=>this.start({mode:'finite',seed:level.seed}),String(level.seed));
+    }
+    const form=create(panel,'form');form.className='app-seed-form';
+    const input=create(form,'input');input.placeholder='Custom seed';input.inputMode='numeric';
+    input.setAttribute('aria-label','Custom seed');
+    create(form,'button','Play seed').type='submit';
+    const error=create(panel,'p');error.className='app-error';error.setAttribute('role','alert');
+    form.addEventListener('submit',event=>{
       event.preventDefault();
-      try { this.start({ mode: 'finite', seed: parseSeed(input.value) }); }
-      catch (failure) { error.textContent = String((failure as Error).message); }
+      try{this.start({mode:'finite',seed:parseSeed(input.value)});}
+      catch(failure){error.textContent=String((failure as Error).message);}
     });
-    this.action(panel, '‹ BACK', () => this.play());
+    this.action(panel,'Back',()=>this.play()).classList.add('app-back');
   }
-  private options(): void {
-    const panel = this.panel('OPTIONS', 'Audio settings are saved on this device.');
-    const volume = create(panel, 'label', 'MASTER VOLUME');
-    const slider = create(volume, 'input');
-    slider.type = 'range'; slider.min = '0'; slider.max = '100';
-    slider.value = String(Math.round(this.audio.options.volume * 100));
-    slider.setAttribute('aria-label', 'Master volume');
-    const readout = create(volume, 'span', slider.value + '%');
-    slider.addEventListener('input', () => {
-      readout.textContent = slider.value + '%';
-      this.audio.set({ ...this.audio.options, volume: Number(slider.value) / 100 });
+  private options():void{
+    const panel=this.panel('options','OPTIONS','Audio',()=>this.home());
+    const row=create(panel,'label','Master volume');row.className='app-audio-row';
+    const slider=create(row,'input');slider.type='range';slider.min='0';slider.max='100';
+    slider.value=String(Math.round(this.audio.options.volume*100));slider.setAttribute('aria-label','Master volume');
+    const readout=create(row,'span',slider.value+'%');
+    slider.addEventListener('input',()=>{
+      readout.textContent=slider.value+'%';this.audio.set({...this.audio.options,volume:Number(slider.value)/100});
     });
-    slider.addEventListener('change', () => this.audio.cue('click'));
-    const mute = create(panel, 'label', 'MUTE AUDIO ');
-    const checkbox = create(mute, 'input'); checkbox.type = 'checkbox'; checkbox.checked = this.audio.options.muted;
-    checkbox.addEventListener('change', () => this.audio.set({ ...this.audio.options, muted: checkbox.checked }));
-    this.action(panel, 'TEST SOUND', () => this.audio.cue('boost'));
-    this.action(panel, '‹ BACK', () => this.home());
+    slider.addEventListener('change',()=>this.audio.cue('click'));
+    const mute=create(panel,'label','Mute audio');mute.className='app-audio-row';
+    const checkbox=create(mute,'input');checkbox.type='checkbox';checkbox.checked=this.audio.options.muted;
+    checkbox.addEventListener('change',()=>this.audio.set({...this.audio.options,muted:checkbox.checked}));
+    this.action(panel,'Test sound',()=>this.audio.cue('boost'));
+    this.action(panel,'Back',()=>this.home()).classList.add('app-back');
   }
-  results(spec: RunSpec, milliseconds: number, actualSeed: number): void {
-    const panel = this.panel('SUMMIT REACHED', 'Tower ' + actualSeed + '  /  ' + formatTime(milliseconds));
-    this.action(panel, 'RETRY TOWER', () => this.start({ ...spec, seed: actualSeed }));
-    this.action(panel, 'SELECT TOWER', () => this.seeds());
-    this.action(panel, 'MAIN MENU', () => this.home());
+  results(spec:RunSpec,milliseconds:number,actualSeed:number):void{
+    const panel=this.panel('results','SUMMIT REACHED','Tower '+actualSeed+'  /  '+formatTime(milliseconds),()=>this.home());
+    this.action(panel,'Retry tower',()=>this.start({...spec,seed:actualSeed}));
+    this.action(panel,'Select tower',()=>this.seeds());
+    this.action(panel,'Main menu',()=>this.home()).classList.add('app-back');
   }
-  hide(): void { this.root.hidden = true; }
-  dispose(): void { this.root.remove(); }
+  hide():void{this.root.hidden=true;this.back=null;}
+  dispose():void{this.root.removeEventListener('keydown',this.navigate);this.root.remove();}
 }

@@ -9,6 +9,8 @@ import { GameAudio } from './run/audio';
 import { AppMenu } from './ui/app_menu';
 import type { RunSpec } from './run/modes';
 import { HeightSky } from './lighting/sky';
+import { Landscape } from './lighting/landscape';
+import { TitleScene } from './rendering/title_scene';
 import { preloadLocalArt } from './lighting/pixel_materials';
 import { GhostStorage } from './run/ghost_storage';
 import { LevelLoader } from './run/level_loader';
@@ -40,15 +42,23 @@ function browserStorage(): Storage | null {
 let game: Game | null = null;
 let debugHud: DebugHud | null = null;
 let sky: HeightSky | null = null;
+let landscape: Landscape | null = null;
+let title: TitleScene | null = null;
 const bindings = new KeyBindings(browserStorage());
 const input = new KeyboardInput(bindings);
 const view = createScene(container, {
   coreRadius: core.radius,
   coreHeight: core.height,
   onFrame: (elapsed, camera) => {
-    game?.frame(performance.now() / 1000, camera);
-    sky?.update(camera, game?.altitude ?? 0);
-    updateSharedUniforms(elapsed, camera);
+    if(game){
+      game.frame(performance.now()/1000,camera);
+      sky?.update(camera,game.altitude);
+      landscape?.update(game.altitude,game.stageOffset,elapsed);
+      updateSharedUniforms(elapsed,camera);
+    } else if(title){
+      title.update(elapsed);
+      updateSharedUniforms(elapsed,title.camera);
+    }
   },
   onRendered: (renderMs) => {
     const running = game;
@@ -75,6 +85,9 @@ const view = createScene(container, {
 
 const detachInput = input.attach(window);
 sky = new HeightSky(view.scene);
+landscape = new Landscape(view.scene,core.radius);
+title = new TitleScene(core.radius,core.height);
+view.setPresentation(title);
 const audio = new GameAudio(browserStorage());
 const storage = new RunStorage(browserStorage());
 const ghosts = new GhostStorage(browserStorage());
@@ -82,9 +95,11 @@ function closeRun(): void {
   game?.dispose(); game = null;
   debugHud?.dispose(); debugHud = null;
   input.clear();
+  if(title)view.setPresentation(title);
 }
 function start(spec: RunSpec): void {
   closeRun(); menu.hide();
+  view.setPresentation(null);
   game = new Game({ scene: view.scene, assets, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
     onExit: () => { closeRun(); menu.home(); },
     onComplete: (milliseconds, seed) => { closeRun(); menu.results(spec, milliseconds, seed); }
@@ -114,7 +129,7 @@ if (import.meta.hot) {
     document.removeEventListener('visibilitychange', onVisibilityChange);
     detachInput();
     closeRun();
-    menu.dispose(); audio.dispose(); sky?.dispose();
+    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); title?.dispose();
     assets.dispose();
     blockMaterial.dispose();
     view.dispose();

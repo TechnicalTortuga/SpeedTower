@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pixelTile } from '../lighting/pixel_materials';
+import { JumpPadEffect } from '../lighting/effects';
 import { loadLadderGeometries, createLadderBuilder } from '../meshing/ladder';
 import { Layer, type BlockGrid, type CustomBlockBuilder } from '../meshing/layer';
 import { createCellModelBuilder } from '../meshing/model';
@@ -39,6 +40,7 @@ export interface LevelAssets {
   crumbleMaterial: THREE.Material;
   chest: { geometry: THREE.BufferGeometry; material: THREE.Material };
   pad: { geometry: THREE.BufferGeometry; material: THREE.Material };
+  padEffect: JumpPadEffect;
   portalGeometry: THREE.BufferGeometry;
   startMaterial: THREE.Material;
   exitMaterial: THREE.Material;
@@ -80,6 +82,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     geometry: new THREE.BoxGeometry(0.9 * BLOCK_SIZE, 0.25 * BLOCK_SIZE, 0.9 * BLOCK_SIZE),
     material: glow(0x2ee66b, boost),
   };
+  const padEffect=new JumpPadEffect();
   const portalGeometry = new THREE.TorusGeometry(0.75 * BLOCK_SIZE, 0.14 * BLOCK_SIZE, 12, 32);
   const startMaterial = glow(0x4f6bff);
   const exitMaterial = glow(0x21f3ff);
@@ -90,10 +93,12 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     crumbleMaterial,
     chest,
     pad,
+    padEffect,
     portalGeometry,
     startMaterial,
     exitMaterial,
     dispose() {
+      padEffect.dispose();
       for (const resource of [
         metal, boost, crumbling,
         crumbleMaterial,
@@ -127,6 +132,7 @@ export function materialSamples(assets: LevelAssets): THREE.Group {
   ]) {
     group.add(new THREE.Mesh(assets.chest.geometry, material));
   }
+  group.add(assets.padEffect.create());
   return group;
 }
 
@@ -275,6 +281,7 @@ export class LevelView {
           this.removable.set(key, mesh);
         } else if (type === BlockType.BOUNCE_PAD) {
           place(new THREE.Mesh(assets.pad.geometry, assets.pad.material), x, y + 0.125);
+          place(assets.padEffect.create(),x,y);
         } else if (type === BlockType.PORTAL_START || type === BlockType.PORTAL_EXIT) {
           const material =
             type === BlockType.PORTAL_EXIT ? assets.exitMaterial : assets.startMaterial;

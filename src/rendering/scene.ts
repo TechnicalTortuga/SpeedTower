@@ -7,6 +7,7 @@ export interface SceneHandle {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   start(): void;
+  setPresentation(presentation: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null): void;
   dispose(): void;
 }
 
@@ -58,11 +59,13 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   core.position.y = coreHeight / 2;
   scene.add(core);
 
+  let presentation: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null;
   const resize = (): void => {
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    if (presentation) { presentation.camera.aspect = camera.aspect; presentation.camera.updateProjectionMatrix(); }
     renderer.setSize(width, height, false);
   };
 
@@ -75,7 +78,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     frameId = requestAnimationFrame(animate);
     options.onFrame?.((performance.now() - startedAt) / 1000, camera);
     const renderStartedAt = performance.now();
-    renderer.render(scene, camera);
+    renderer.render(presentation?.scene ?? scene, presentation?.camera ?? camera);
     options.onRendered?.(performance.now() - renderStartedAt);
   };
 
@@ -94,5 +97,9 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     renderer.domElement.remove();
   };
 
-  return { scene, camera, renderer, start, dispose };
+  const setPresentation = (next: typeof presentation): void => {
+    presentation=next;
+    if(next){next.camera.aspect=camera.aspect;next.camera.updateProjectionMatrix();}
+  };
+  return { scene, camera, renderer, start, dispose, setPresentation };
 }

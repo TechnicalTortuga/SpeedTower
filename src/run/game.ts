@@ -78,6 +78,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly particles: MotionParticles;
   get altitude(): number { return climbAltitude(this.tracker.level, this.active?.session.player.y ?? 0, this.active?.level.stage.height ?? 72); }
+  get stageOffset(): number { return climbAltitude(this.tracker.level, 0, this.active?.level.stage.height ?? 72); }
   private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
