@@ -17,13 +17,24 @@ const FRAMES:readonly Keyframe[]=[
 ];
 export interface TitleCycleSample {
   low:THREE.Vector3;high:THREE.Vector3;haze:THREE.Color;key:THREE.Color;ambient:THREE.Color;
-  ground:THREE.Color;strength:number;night:number;direction:THREE.Vector3;disk:THREE.Vector3;
+  ground:THREE.Color;night:number;
+  sunDirection:THREE.Vector3;sunStrength:number;sunShadowStrength:number;sunDisk:THREE.Vector3;
+  moonDirection:THREE.Vector3;moonStrength:number;moonColor:THREE.Color;
 }
 function srgb(color:THREE.Color):THREE.Vector3{
   const c={r:0,g:0,b:0};color.getRGB(c,THREE.SRGBColorSpace);
   return new THREE.Vector3(c.r,c.g,c.b);
 }
-/** Sun/moon and scenery palette follow the same looping clock. */
+/** A signed celestial arc: each body spends half the cycle below the horizon. */
+function celestialDirection(phase:number,center:number,sweep:number,altitude:number):THREE.Vector3 {
+  const angle=phase*Math.PI*2;
+  const azimuth=center+sweep*Math.cos(angle);
+  const elevation=altitude*Math.sin(angle);
+  const horizontal=Math.cos(elevation);
+  return new THREE.Vector3(Math.cos(azimuth)*horizontal,Math.sin(elevation),Math.sin(azimuth)*horizontal);
+}
+
+/** Sun, moon and scenery palette follow the same looping clock. */
 export function sampleTitleCycle(seconds:number):TitleCycleSample{
   const phase=((seconds/TITLE_CYCLE_SECONDS)%1+1)%1;
   let index=0;
@@ -33,10 +44,15 @@ export function sampleTitleCycle(seconds:number):TitleCycleSample{
   const rgb=(x:RGB,y:RGB)=>new THREE.Vector3(...x).lerp(new THREE.Vector3(...y),t);
   const color=(x:number,y:number)=>new THREE.Color(x).lerp(new THREE.Color(y),t);
   const key=color(a.key,b.key);
-  const azimuth=.80+phase*Math.PI*2;
-  const elevation=.16+.87*Math.abs(Math.sin(phase*Math.PI*2));
-  const direction=new THREE.Vector3(Math.cos(azimuth),elevation,Math.sin(azimuth)).normalize();
+  const night=THREE.MathUtils.lerp(a.night,b.night,t);
+  // The two arcs have separate locations and opposite rise/set times.
+  const sunDirection=celestialDirection(phase,-1.99,.52,.48);
+  const moonDirection=celestialDirection(phase+.5,-1.66,-.37,.35);
+  const daylight=THREE.MathUtils.smoothstep(sunDirection.y,0,.18);
+  const moonlight=THREE.MathUtils.smoothstep(moonDirection.y,0,.16);
   return {low:rgb(a.low,b.low),high:rgb(a.high,b.high),haze:color(a.haze,b.haze),key,ambient:color(a.ambient,b.ambient),
-    ground:color(a.ground,b.ground),strength:THREE.MathUtils.lerp(a.strength,b.strength,t),
-    night:THREE.MathUtils.lerp(a.night,b.night,t),direction,disk:srgb(key)};
+    ground:color(a.ground,b.ground),night,
+    sunDirection,sunStrength:THREE.MathUtils.lerp(a.strength,b.strength,t)*daylight,
+    sunShadowStrength:daylight*.94,sunDisk:srgb(key),
+    moonDirection,moonStrength:.16*moonlight*night,moonColor:new THREE.Color(0x9cbcff)};
 }

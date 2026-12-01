@@ -17,12 +17,14 @@ export class TitleScene {
   private readonly materials: THREE.Material[]=[];
   private readonly hemi=new THREE.HemisphereLight(0x9ac3bb,0x302c23,1.0);
   private readonly sun=new THREE.DirectionalLight(0xffdfad,2.1);
+  private readonly moon=new THREE.DirectionalLight(0x9cbcff,0);
   private readonly fog=new THREE.FogExp2(0x9a9d99,.000018);
   private readonly beaconLight=new THREE.PointLight(0xa0e4ff,0,7000,2);
   constructor(coreRadius: number, coreHeight: number) {
     this.scene.name='Title landscape';
     this.scene.background=new THREE.Color(0x202e31);
-    this.scene.add(this.hemi,this.sun,this.sun.target,this.beaconLight);
+    this.scene.add(this.hemi,this.sun,this.sun.target,this.moon,this.moon.target,this.beaconLight);
+    this.moon.castShadow=false;
     this.scene.fog=this.fog;
     this.sun.castShadow=true;
     const shadow=this.sun.shadow;
@@ -31,6 +33,7 @@ export class TitleScene {
     shadow.camera.near=100;shadow.camera.far=95000;shadow.camera.updateProjectionMatrix();
     shadow.normalBias=20;shadow.bias=-.00018;shadow.radius=2;
     this.sun.target.position.set(0,coreHeight*.34,0);
+    this.moon.target.position.copy(this.sun.target.position);
     this.landscape=new Landscape(this.scene,coreRadius,true);
     this.sky=new HeightSky(this.scene);
     this.stone.repeat.set(15,7);
@@ -93,8 +96,12 @@ export class TitleScene {
     this.camera.position.set((narrow?3500:5300)+Math.sin(drift)*distance,3700,distance);
     this.camera.lookAt(narrow?-1400:-4700,6800,0);
     const cycle=sampleTitleCycle(elapsed);
-    this.sun.color.copy(cycle.key);this.sun.intensity=cycle.strength;
-    this.sun.position.copy(this.sun.target.position).addScaledVector(cycle.direction,43000);
+    this.sun.color.copy(cycle.key);this.sun.intensity=cycle.sunStrength;
+    this.sun.position.copy(this.sun.target.position).addScaledVector(cycle.sunDirection,43000);
+    // Fade the shadow itself, including the landscape shader, as the sun sets.
+    this.sun.shadow.intensity=cycle.sunShadowStrength;
+    this.moon.color.copy(cycle.moonColor);this.moon.intensity=cycle.moonStrength;
+    this.moon.position.copy(this.moon.target.position).addScaledVector(cycle.moonDirection,43000);
     this.hemi.color.copy(cycle.ambient);this.hemi.intensity=THREE.MathUtils.lerp(1.07,.29,cycle.night);
     this.hemi.groundColor.copy(cycle.ground).multiplyScalar(.34);
     this.fog.color.copy(cycle.haze);this.fog.density=THREE.MathUtils.lerp(.000014,.000025,cycle.night);
