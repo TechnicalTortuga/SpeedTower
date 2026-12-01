@@ -46,6 +46,13 @@ export class HeightBar {
     this.ghost.style.bottom = marker;
   }
 
+  updateEndless(height:number,best:number):void{
+    const scale=Math.max(72,height,best)+8;
+    this.root.setAttribute('aria-label','Current height and top score');
+    this.update(height/scale,best>0?best/scale:null);
+    this.label.textContent=String(Math.floor(height));
+  }
+
   dispose(): void {
     this.root.remove();
   }

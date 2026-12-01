@@ -1,5 +1,6 @@
 import type { LevelResult } from './run_tracker';
 import { isSeed } from './seeds';
+import type { EndlessTheme } from './modes';
 
 /** Bump the version when generation or movement changes make old times incomparable. */
 const STORAGE_KEY = 'speedtower:v4';
@@ -22,6 +23,7 @@ interface StoredData {
   best: Record<string, BestTimes>;
   /** Whether the ghost of the best run is shown. */
   ghost: boolean;
+  heights: Partial<Record<EndlessTheme,{height:number;seed:number}>>;
 }
 
 export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
@@ -31,7 +33,7 @@ const isTime = (value: unknown): value is number =>
 
 /** Reads stored data, dropping anything malformed. */
 function parse(text: string | null): StoredData {
-  const data: StoredData = { saved: [], best: {}, ghost: true };
+  const data: StoredData = { saved: [], best: {}, ghost: true, heights:{} };
   if (!text) return data;
 
   let raw: unknown;
@@ -41,9 +43,18 @@ function parse(text: string | null): StoredData {
     return data;
   }
   if (typeof raw !== 'object' || raw === null) return data;
-  const { saved, best, ghost } = raw as { saved?: unknown; best?: unknown; ghost?: unknown };
+  const { saved, best, ghost, heights } = raw as { saved?: unknown; best?: unknown; ghost?: unknown; heights?:unknown };
 
   data.ghost = ghost !== false;
+  if(typeof heights==='object' && heights!==null){
+    for(const theme of ['classic','lava','synthwave'] as const){
+      const r=(heights as Record<string,unknown>)[theme];
+      if(r&&typeof r==='object'){
+        const {height,seed}=r as {height:unknown;seed:unknown};
+        if(isTime(height)&&isSeed(seed))data.heights[theme]={height:Math.floor(height),seed};
+      }
+    }
+  }
   if (Array.isArray(saved)) data.saved = saved.filter(isSeed).slice(0, MAX_SAVED_SEEDS);
   if (typeof best === 'object' && best !== null) {
     for (const [seed, times] of Object.entries(best)) {
@@ -79,6 +90,14 @@ export class RunStorage {
       // Storage can be blocked entirely; start empty.
     }
     this.data = current === null ? { ...parse(previous), best: {} } : parse(current);
+  }
+
+  bestHeight(theme:EndlessTheme):number {return this.data.heights[theme]?.height??0;}
+  recordHeight(theme:EndlessTheme,height:number,seed:number):boolean {
+    if(!isTime(height)||!isSeed(seed))return false;
+    height=Math.floor(height);
+    if(height<=this.bestHeight(theme))return false;
+    this.data.heights[theme]={height,seed};this.write();return true;
   }
 
   get savedSeeds(): readonly number[] {

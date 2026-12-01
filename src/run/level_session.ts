@@ -11,6 +11,7 @@ import {
 } from '../player/tuning';
 import { BlockType } from '../world/block_types';
 import type { VoxelStage } from '../world/stage';
+import { EndlessWorld } from '../player/endless_world';
 
 /** Upward kick that carries the player off a hazard when the shield breaks. */
 const SHIELD_RECOIL_SPEED = launchSpeed(1.7);
@@ -43,12 +44,14 @@ export class LevelSession {
 
   constructor(
     readonly seed: number,
-    stage: VoxelStage
+    stage: VoxelStage,
+    world?:LevelWorld,
+    private readonly movingHazard?: (player:PlayerState)=>boolean
   ) {
     const start = stage.entities.find((entity) => entity.type === BlockType.PORTAL_START);
     if (!start) throw new LevelDataError(`Seed ${seed} has no start portal.`);
     this.spawn = { x: start.x + 0.5, y: start.y };
-    this.world = new LevelWorld(stage);
+    this.world = world??new LevelWorld(stage);
     this.player = createPlayer(this.spawn.x, this.spawn.y);
   }
 
@@ -81,7 +84,7 @@ export class LevelSession {
     const right = x + PLAYER_WIDTH / 2;
     const entered = new Set<number>();
     let complete = false;
-    let hazard = false;
+    let hazard = this.movingHazard?.(this.player)??false;
 
     for (const cell of cellsIn(left, right, y, y + PLAYER_HEIGHT)) {
       const { cx, cy } = cell;
@@ -98,7 +101,8 @@ export class LevelSession {
       } else if (type === BlockType.CHEST) {
         entered.add(key);
         if (this.inside.has(key)) continue;
-        const loot = chestLoot(this.seed, this.world.stage.wrapX(cx), cy);
+        const location=this.world instanceof EndlessWorld?this.world.lootLocation(cy):{seed:this.seed,y:cy};
+        const loot = chestLoot(location.seed, this.world.stage.wrapX(cx), location.y);
         if (this.boosts.collect(loot)) {
           this.world.remove(cx, cy);
           events.push({ type: 'chest', loot });

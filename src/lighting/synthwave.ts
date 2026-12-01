@@ -1,3 +1,4 @@
+import { ATMOSPHERE, atmosphereGLSL } from './atmosphere';
 import * as THREE from 'three';
 import { BLOCK_SIZE } from '../shared/constants';
 import { SYNTHWAVE_BEAT } from './neon_pulse';
@@ -28,11 +29,11 @@ const colorFunctions = /* glsl */ `
 /** Cylindrical cell map; an integral column count makes the join seamless. */
 export function createSynthwaveCoreMaterial(radius: number, height: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms:{ uBeat:SYNTHWAVE_BEAT, uCells:{value:new THREE.Vector2(Math.max(1,Math.round(2*Math.PI*radius/BLOCK_SIZE)), Math.max(1,Math.round(height/BLOCK_SIZE)))} },
+    uniforms:{ ...ATMOSPHERE, uBeat:SYNTHWAVE_BEAT, uCells:{value:new THREE.Vector2(Math.max(1,Math.round(2*Math.PI*radius/BLOCK_SIZE)), Math.max(1,Math.round(height/BLOCK_SIZE)))} },
     depthWrite:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
-    vertexShader: `varying vec2 vTile; uniform vec2 uCells;
-      void main(){vTile=uv*uCells; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader: /* glsl */ `varying vec2 vTile; uniform float uBeat; ${colorFunctions}
+    vertexShader: `varying vec2 vTile; varying vec3 vWorld; uniform vec2 uCells;
+      void main(){vTile=uv*uCells; vWorld=(modelMatrix*vec4(position,1.0)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader: /* glsl */ `varying vec2 vTile; varying vec3 vWorld; uniform float uBeat; ${colorFunctions} ${atmosphereGLSL}
       void main(){
         float tile=hash(floor(vTile));
         float border=grid(vTile,.019);
@@ -41,7 +42,7 @@ export function createSynthwaveCoreMaterial(radius: number, height: number): THR
         vec3 base=mix(vec3(.035,.065,.135),vec3(.06,.14,.21),tile*.68);
         vec3 cyan=mix(vec3(.10,.76,.86),vec3(.19,.88,.97),uBeat*.8);
         vec3 col=mix(base,cyan,clamp(border*(.75+uBeat*.09)+glow+major,0.,1.));
-        gl_FragColor=vec4(linearize(col),1.0);
+        gl_FragColor=vec4(fogged(linearize(col),vWorld,cameraPosition),1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -153,6 +154,7 @@ export class SynthwaveEnvironment {
     color:0x42d8f6,transparent:true,opacity:0,depthWrite:false,depthTest:true,
   });
   private readonly matrix=new THREE.LineSegments(this.matrixGeometry,this.matrixMaterial);
+  private readonly matrixCopies=new Map<number,THREE.LineSegments>();
   private altitude=0;
   private readonly sunVector=new THREE.Vector3();
   private readonly up=new THREE.Vector3(0,1,0);
@@ -166,9 +168,10 @@ export class SynthwaveEnvironment {
   }
   setActive(active:boolean, altitude=0):void {
     this.group.visible=active;
+    if(!active)this.clearMatrixCopies();
     this.altitude=Math.max(0,altitude);
   }
-  update(camera:THREE.PerspectiveCamera, altitude:number, stageOffset:number):void {
+  update(camera:THREE.PerspectiveCamera, altitude:number, stageOffset:number,endless=false):void {
     this.altitude+=(Math.max(0,altitude)-this.altitude)*.07;
     const {night,matrix}=synthwaveProgress(this.altitude);
     this.sky.position.copy(camera.position);this.sky.scale.setScalar(camera.far*.85);
@@ -182,11 +185,20 @@ export class SynthwaveEnvironment {
     this.ground.position.y=-20-Math.max(0,stageOffset)*BLOCK_SIZE;
     this.groundShader.uniforms.uNight!.value=night;
     this.matrix.position.y=-Math.max(0,stageOffset)*BLOCK_SIZE;
-    this.matrix.visible=matrix>.012;
+    const cycle=Math.max(0,Math.floor((altitude-60)/72));
+    const wanted=endless?new Set([Math.max(0,cycle-1),cycle,cycle+1]):new Set([0]);
+    this.matrix.visible=matrix>.012&&wanted.has(0);
     this.matrixMaterial.opacity=matrix*(.58+SYNTHWAVE_BEAT.value*.08);
+    for(const [i,copy] of this.matrixCopies)if(!wanted.has(i)){copy.removeFromParent();this.matrixCopies.delete(i);}
+    if(endless&&matrix>.012)for(const i of wanted)if(i>0&&!this.matrixCopies.has(i)){
+      const copy=new THREE.LineSegments(this.matrixGeometry,this.matrixMaterial);
+      copy.frustumCulled=false;copy.position.y=i*72*BLOCK_SIZE;this.group.add(copy);this.matrixCopies.set(i,copy);
+    }
+    for(const copy of this.matrixCopies.values())copy.visible=matrix>.012;
   }
+  private clearMatrixCopies():void {for(const copy of this.matrixCopies.values())copy.removeFromParent();this.matrixCopies.clear();}
   dispose():void {
-    this.group.removeFromParent();this.group.clear();
+    this.clearMatrixCopies();this.group.removeFromParent();this.group.clear();
     for(const resource of [this.skyGeometry,this.skyShader,this.groundGeometry,this.groundShader,this.matrixGeometry,this.matrixMaterial])resource.dispose();
   }
 }

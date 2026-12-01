@@ -35,6 +35,18 @@ describe('synthwave environment', () => {
     setSynthwavePulse(NaN);expect(SYNTHWAVE_BEAT.value).toBe(0);
     core.dispose();blocks.dispose();
   });
+  it('repeats overhead matrix planes for endless altitude without growing the scene unbounded',()=>{
+    const theme=new SynthwaveEnvironment(new THREE.Scene());
+    const camera=new THREE.PerspectiveCamera(60,16/9,10,50000);
+    theme.setActive(true,250);theme.update(camera,250,0,true);
+    const first=theme.group.children.filter(c=>c instanceof THREE.LineSegments);
+    expect(first.some(c=>c.position.y>0)).toBe(true);
+    theme.update(camera,1000,0,true);
+    expect(theme.group.children.filter(c=>c instanceof THREE.LineSegments).length).toBeLessThanOrEqual(4);
+    theme.setActive(false);
+    expect(theme.group.children.filter(c=>c instanceof THREE.LineSegments).length).toBe(1);
+    theme.dispose();
+  });
   it('can activate, reset, and dispose of decorative scenery independently', () => {
     const scene=new THREE.Scene();
     const theme=new SynthwaveEnvironment(scene);

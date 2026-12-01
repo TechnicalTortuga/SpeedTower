@@ -30,7 +30,7 @@ export class TorchField {
   private readonly lights:THREE.PointLight[]=[];
   private readonly group=new THREE.Group();
   constructor(parent:THREE.Group){
-    this.group.name='Pooled point lights';parent.add(this.group);
+    this.group.name='Pooled point lights';this.group.visible=false;parent.add(this.group);
     for(let i=0;i<TORCH_LIMIT;i++){
       const light=new THREE.PointLight(0xffaa62,0,1000,2);this.group.add(light);this.lights.push(light);
     }
@@ -39,6 +39,7 @@ export class TorchField {
     this.torches.push({flame:torch.flame,point:torch.point,position:new THREE.Vector3(),phase:this.torches.length*2.71});
   }
   update(camera:THREE.Vector3,elapsed:number):void{
+    this.group.visible=true;
     const nearby=this.torches.map(t=>{
       t.point.getWorldPosition(t.position);
       const flicker=1+.10*Math.sin(elapsed*13+t.phase)+.07*Math.sin(elapsed*21+t.phase);
@@ -48,12 +49,13 @@ export class TorchField {
     for(let i=0;i<TORCH_LIMIT;i++){
       const light=this.lights[i]!,selected=nearby[i];
       if(!selected){light.intensity=0;SHARED_TORCHES.uTorchStrengths.value[i]=0;continue;}
-      light.position.copy(selected.t.position);
+      light.position.copy(this.group.worldToLocal(selected.t.position.clone()));
       light.intensity=210000*selected.flicker;
       SHARED_TORCHES.uTorchPositions.value[i]!.copy(selected.t.position);
       SHARED_TORCHES.uTorchStrengths.value[i]=1.60*selected.flicker;
     }
   }
+  deactivate():void{this.group.visible=false;for(const light of this.lights)light.intensity=0;}
   dispose():void{this.group.removeFromParent();this.group.clear();}
 }
 export {clearTorchLights};

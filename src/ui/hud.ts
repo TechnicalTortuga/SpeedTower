@@ -34,6 +34,7 @@ function formatOverall(overall: FastestTime | null): string {
 
 export interface HudModel {
   level: number;
+  endless?:{peak:number;best:number;lava?:number};
   seed: number;
   looping: boolean;
   levelMilliseconds: number;
@@ -72,7 +73,8 @@ export class Hud {
 
   constructor(
     parent: HTMLElement,
-    private readonly bindings: KeyBindings
+    private readonly bindings: KeyBindings,
+    private readonly endless=false
   ) {
     this.root = element(parent, 'hud');
     const timing = element(this.root, 'hud-timing');
@@ -101,9 +103,8 @@ export class Hud {
       `${key('up')}/${key('down')} climb`,
       `${key('down')} drop through / fast fall`,
       `${key('boost1')}/${key('boost2')} boosts`,
-      `${key('reset')} reset`,
-      `${key('loop')} loop seed`,
-      `${key('ghost')} ghost`,
+      `${key('reset')} ${this.endless?'restart run':'reset'}`,
+      ...(this.endless?[]:[`${key('loop')} loop seed`,`${key('ghost')} ghost`]),
       'Esc pause',
       'F3 stats',
     ].join(' · ');
@@ -118,12 +119,12 @@ export class Hud {
     this.set('run', `Run ${formatTime(model.runMilliseconds)}`);
     this.set(
       'level',
-      `Level ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}${
+      `${model.endless?'Section':'Level'} ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}${
         model.looping ? ' · Looping' : ''
       }`
     );
-    this.set('best', `This seed: ${formatBest(model.best)}`);
-    this.set('overall', formatOverall(model.overall));
+    this.set('best',model.endless?`Highest this run: ${model.endless.peak}`:`This seed: ${formatBest(model.best)}`);
+    this.set('overall',model.endless?`Top score: ${model.endless.best}${model.endless.lava===undefined?'':`  · Lava: ${Math.floor(model.endless.lava)}`}`:formatOverall(model.overall));
 
     const slot = (key: string, kind: BoostKind | null | undefined): string =>
       `[${key}] ${kind ? BOOST_NAMES[kind] : '—'}`;

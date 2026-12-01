@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 /** Original 32x32 replaceable tile placeholders, not sourced art. */
-export type Tile = 'stone' | 'wood' | 'metal' | 'boost';
+export type Tile = 'stone' | 'wood' | 'metal' | 'boost' | 'lava' | 'lava-emissive';
 const localImages = new Map<Tile, ImageData>();
 /** Optional licensed game art is installed locally, never committed as standalone files. */
 export async function preloadLocalArt(): Promise<void> {
-  await Promise.all((['stone','wood','metal','boost'] as const).map(async kind => {
+  await Promise.all((['stone','wood','metal','boost','lava','lava-emissive'] as const).map(async kind => {
     try {
       const response = await fetch(import.meta.env.BASE_URL + 'local-art/' + kind + '.png');
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return;
@@ -34,6 +34,12 @@ export function pixelTile(kind: Tile): THREE.DataTexture {
     } else if (kind === 'wood') {
       const shade = x % 8 === 0 ? 68 : 129 + hash(x, Math.floor(y / 5));
       rgb = [shade + noise, shade * 0.75 + noise, shade * 0.46 + noise];
+    } else if(kind==='lava'||kind==='lava-emissive'){
+      const wave=Math.sin(x*.45+Math.cos(y*.7)*1.9)+Math.cos(y*.41+Math.sin(x*.47)*2.0);
+      const heat=Math.max(0,Math.min(1,.52+wave*.22+noise*.027));
+      const emission=Math.max(0,(heat-.24)/.76);
+      rgb=kind==='lava'?[90+165*heat,14+137*heat*heat,8+35*heat*heat]:
+        [255*emission,125*emission*emission,37*emission*emission];
     } else {
       const edge = x % 16 < 2 || y % 16 < 2;
       const shade = edge ? 65 : 170 + noise;
