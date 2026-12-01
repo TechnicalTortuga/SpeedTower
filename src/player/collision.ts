@@ -65,6 +65,13 @@ export class LevelWorld {
     }
   }
 
+  /** Release transient cell state for evicted endless sections. */
+  forgetBelow(y:number):void {
+    const limit=y*this.stage.width;
+    for(const key of this.removed)if(key<limit)this.removed.delete(key);
+    for(const key of this.crumbling.keys())if(key<limit)this.crumbling.delete(key);
+  }
+
   reset(): void {
     this.removed.clear();
     this.crumbling.clear();

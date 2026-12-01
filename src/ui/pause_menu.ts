@@ -24,6 +24,9 @@ export interface PauseModel {
   previousSeed: number | null;
   /** False when there is no level to return to, such as after a loading failure. */
   canResume: boolean;
+  endless?:boolean;
+  heightScore?:number;
+  topScore?:number;
   looping: boolean;
   ghost: boolean;
   message: string;
@@ -181,12 +184,13 @@ export class PauseMenu {
     panel.setAttribute('aria-label', 'Pause menu');
     create(panel, 'h2', 'Paused');
     create(panel, 'p', model.message).className = 'pause-message';
+    if(model.endless)create(panel,'p',`Highest: ${model.heightScore??0}  |  Top score: ${model.topScore??0}`);
 
     const main = create(panel, 'div');
     main.className = 'pause-buttons';
     const hint = (action: Action): string => ` (${this.bindings.short(action)})`;
     const resume = button(main, 'Resume (Esc)', () => this.actions.resume());
-    const reset = button(main, `Reset level${hint('reset')}`, () => this.actions.resetLevel());
+    const reset = button(main, `${model.endless?'Reset run':'Reset level'}${hint('reset')}`, () => this.actions.resetLevel());
     resume.disabled = !model.canResume;
     reset.disabled = !model.canResume;
     button(main, `Restart run (seed ${model.startSeed})`, () => this.actions.restartRun());
@@ -208,6 +212,7 @@ export class PauseMenu {
 
     const seedOptions = create(panel, 'div');
     seedOptions.className = 'pause-buttons';
+    if(!model.endless){
     const loop = button(
       seedOptions,
       `Loop current seed: ${model.looping ? 'On' : 'Off'}${hint('loop')}`,
@@ -220,12 +225,13 @@ export class PauseMenu {
       () => this.actions.toggleGhost()
     );
     ghost.setAttribute('aria-pressed', String(model.ghost));
+    }
     button(seedOptions, `Save current seed (${model.seed})`, () =>
       this.actions.saveSeed(model.seed)
     );
 
     this.addSeedForm(panel);
-    this.addFastestList(panel, model.fastest);
+    if(!model.endless)this.addFastestList(panel, model.fastest);
     this.addSavedList(panel, model.saved);
     this.addGuide();
     if (model.canResume) resume.focus();
@@ -257,10 +263,16 @@ export class PauseMenu {
     guide.className = 'pause-guide';
     guide.setAttribute('aria-label', 'How to play');
     create(guide, 'h2', 'How to play');
+    if(this.model?.endless){
+      create(guide,'h3','Endless ascent');
+      create(guide,'p','Climb the ladder connections into the next section. Your highest block height is saved as the score. Spikes and swinging hazards end the run unless shielded. Falling below the retained sections or into lava ends the run.');
+    }
     for (const { title, tips } of guideSections((action) => this.bindings.label(action))) {
+      if(this.model?.endless&&title==='Speedrunning')continue;
       create(guide, 'h3', title);
       const list = create(guide, 'dl');
       for (const [name, explanation] of tips) {
+        if(this.model?.endless&&(name==='Portals'||name==='Spikes'))continue;
         create(list, 'dt', name);
         create(list, 'dd', explanation);
       }

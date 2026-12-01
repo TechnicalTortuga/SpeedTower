@@ -7,8 +7,9 @@ import { createScene } from './rendering/scene';
 import { Game } from './run/game';
 import { GameAudio } from './run/audio';
 import { AppMenu } from './ui/app_menu';
-import { isSynthwaveSeed, type RunSpec } from './run/modes';
+import { isSynthwaveSeed, type EndlessTheme, type RunMode, type RunSpec } from './run/modes';
 import { SynthwaveEnvironment } from './lighting/synthwave';
+import { LavaEnvironment } from './lighting/lava';
 import { setSynthwavePulse } from './lighting/neon_pulse';
 import { HeightSky } from './lighting/sky';
 import { Landscape } from './lighting/landscape';
@@ -49,7 +50,9 @@ let sky: HeightSky | null = null;
 let landscape: Landscape | null = null;
 let title: TitleScene | null = null;
 let synthwave: SynthwaveEnvironment | null = null;
-let synthwaveActive=false;
+let lava:LavaEnvironment|null=null;
+let currentTheme:EndlessTheme='classic';
+let currentMode:RunMode='finite';
 const bindings = new KeyBindings(browserStorage());
 const input = new KeyboardInput(bindings);
 const view = createScene(container, {
@@ -60,15 +63,16 @@ const view = createScene(container, {
       game.frame(performance.now()/1000,camera);
       const seed=game.seed;
       if(seed!==null){
-        const themed=isSynthwaveSeed(seed);
-        if(themed!==synthwaveActive)audio.music(themed?'neon':'tower');
-        applyTheme(themed,game.altitude);
+        const theme:EndlessTheme=currentMode==='endless'?game.theme:isSynthwaveSeed(seed)?'synthwave':'classic';
+        if(theme!==currentTheme)audio.music(theme==='synthwave'?'neon':'tower');
+        applyTheme(theme,game.altitude,seed);
       }
-      if(synthwaveActive){
-        setSynthwavePulse(audio.neonPulse);
-        synthwave?.update(camera,game.altitude,game.stageOffset);
-      }
-      else { sky?.update(camera,game.altitude); landscape?.update(game.altitude,game.stageOffset,elapsed); }
+      view.setCoreSections(game.sectionIndices);
+      if(currentTheme==='synthwave'){
+        setSynthwavePulse(audio.neonPulse);synthwave?.update(camera,game.altitude,0,currentMode==='endless');
+      }else if(currentTheme==='lava'){
+        lava?.update(camera,game.lavaLevel,elapsed,game.sectionIndices);
+      }else{sky?.update(camera,game.altitude);landscape?.update(game.altitude,0,elapsed);}
       updateSharedUniforms(elapsed,camera);
     } else if(title){
       title.update(elapsed);
@@ -102,13 +106,15 @@ const detachInput = input.attach(window);
 sky = new HeightSky(view.scene);
 landscape = new Landscape(view.scene,core.radius);
 synthwave = new SynthwaveEnvironment(view.scene);
-function applyTheme(active:boolean, altitude=0):void {
-  if(synthwaveActive===active)return;
-  synthwaveActive=active;
+lava=new LavaEnvironment(view.scene,core.height);
+function applyTheme(theme:EndlessTheme,altitude=0,seed=0):void{
+  if(theme===currentTheme){if(theme==='lava')lava?.setActive(true,seed);return;}
+  currentTheme=theme;const active=theme==='synthwave';
   setSynthwavePulse(0);
-  sky?.setVisible(!active);
-  if(landscape)landscape.group.visible=!active;
+  sky?.setVisible(theme==='classic');
+  if(landscape)landscape.group.visible=theme==='classic';
   synthwave?.setActive(active,altitude);
+  lava?.setActive(theme==='lava',seed);
   view.setSynthwave(active);setSynthwaveBlocks(active);
 }
 title = new TitleScene(core.radius,core.height);
@@ -125,23 +131,27 @@ function closeRun(): void {
   game?.dispose(); game = null;clearTorchLights();
   debugHud?.dispose(); debugHud = null;
   input.clear();
-  applyTheme(false);
+  applyTheme('classic');
+  view.setCoreSections([0]);
   if(title)view.setPresentation(title);
 }
 function start(spec: RunSpec): void {
   closeRun(); menu.hide();
-  audio.music(isSynthwaveSeed(spec.seed)?'neon':'tower');
+  currentMode=spec.mode;
+  const theme:EndlessTheme=spec.mode==='endless'?(spec.theme??'classic'):isSynthwaveSeed(spec.seed)?'synthwave':'classic';
+  audio.music(theme==='synthwave'?'neon':'tower');
   audio.stopFanfare();
   view.setPresentation(null);
-  applyTheme(isSynthwaveSeed(spec.seed));
-  game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
+  applyTheme(theme,0,spec.seed);
+  game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, theme, audio,
     onExit: () => { audio.music('menu'); audio.stopFanfare(); closeRun(); menu.home(); },
-    onComplete: (milliseconds, seed) => { audio.music('menu'); closeRun(); menu.results(spec, milliseconds, seed); }
+    onComplete: (milliseconds, seed) => { audio.music('menu'); closeRun(); menu.results(spec, milliseconds, seed); },
+    onEndlessComplete: result=>{audio.music('menu');closeRun();menu.endlessResults(result);}
   });
   debugHud = new DebugHud(document.body);
   game.startRun(spec.seed);
 }
-const menu = new AppMenu(document.body, audio, start);
+const menu = new AppMenu(document.body, audio, start,storage);
 
 /** Keys released while the page is unfocused never report it, so drop them and pause. */
 const suspend = (): void => {
@@ -165,7 +175,7 @@ if (import.meta.hot) {
     window.removeEventListener('keydown', unlockAudio, true);
     detachInput();
     closeRun();
-    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); title?.dispose();
+    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); lava?.dispose(); title?.dispose();
     playerAtlas.dispose();assets.dispose();
     blockMaterial.dispose();
     view.dispose();

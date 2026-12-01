@@ -481,7 +481,7 @@ body {
   background:#101b1c26; color:#f0e8ce; font-family:Georgia,"Times New Roman",serif;
 }
 .app-menu[hidden] { display:none; }
-.app-menu[data-screen="seeds"], .app-menu[data-screen="options"] { align-items:safe center; padding-block:clamp(18px,4vh,38px); }
+.app-menu[data-screen="seeds"], .app-menu[data-screen="options"], .app-menu[data-screen="endless"], .app-menu[data-screen="endless-results"] { align-items:safe center; padding-block:clamp(18px,4vh,38px); }
 .app-panel {
   position:relative; width:min(45vw,650px); min-width:min(100%,330px);
   margin:0; padding:0; text-shadow:2px 2px 0 #141c1a,0 0 12px #101817;
@@ -505,6 +505,8 @@ body {
   content:""; position:absolute; left:1px; top:18px; width:10px; height:10px;
   transform:rotate(45deg); background:#e7ca85; visibility:hidden; box-shadow:2px 1px #2f3b2e;
 }
+.app-action.app-lava { color:#ffb07a; text-shadow:2px 2px #712c1e; }
+.app-action.app-lava .app-action-description { color:#ffc8a2; }
 .app-action.app-synthwave { color:#8debff; text-shadow:2px 2px #4f1a57; }
 .app-action.app-synthwave .app-action-description { color:#ffb6da; }
 .app-action.app-synthwave:hover,.app-action.app-synthwave:focus-visible { color:#e0fbff; }

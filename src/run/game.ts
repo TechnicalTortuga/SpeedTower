@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { MotionParticles } from '../rendering/particles';
-import { climbAltitude, runEnds, type RunMode } from './modes';
+import { lavaHeight, type EndlessResult, type EndlessTheme, type RunMode } from './modes';
+import { EndlessStream } from './endless_stream';
 import type { GameAudio } from './audio';
 import type { KeyboardInput } from '../player/input';
 import type { KeyBindings } from '../player/keybindings';
@@ -25,7 +26,7 @@ import type { GhostStorage } from './ghost_storage';
 import type { Level, LevelLoader } from './level_loader';
 import { LevelSession, type LevelEvent } from './level_session';
 import { RunTracker } from './run_tracker';
-import { nextSeed, randomSeed } from './seeds';
+import { randomSeed } from './seeds';
 import type { RunStorage } from './storage';
 
 /** Longest stall that is simulated afterwards; beyond it the game just loses time. */
@@ -65,9 +66,11 @@ export interface GameDependencies {
   ghosts: GhostStorage;
   uiRoot: HTMLElement;
   mode: RunMode;
+  theme?:EndlessTheme;
   audio: GameAudio;
   onExit(): void;
   onComplete(milliseconds: number, seed: number): void;
+  onEndlessComplete?(result:EndlessResult):void;
 }
 
 /** Drives the run: fixed-step simulation, level transitions and menus. */
@@ -80,15 +83,22 @@ export class Game {
   private readonly hud: Hud;
   private readonly particles: MotionParticles;
   get seed(): number | null { return this.active?.level.seed ?? null; }
-  get altitude(): number { return climbAltitude(this.tracker.level, this.active?.session.player.y ?? 0, this.active?.level.stage.height ?? 72); }
-  get stageOffset(): number { return climbAltitude(this.tracker.level, 0, this.active?.level.stage.height ?? 72); }
+  get altitude():number{return Math.max(0,this.active?.session.player.y??0);}
+  get stageOffset():number{return 0;}
+  get sectionIndices():number[]{return this.stream?.indices??[0];}
+  get theme():EndlessTheme{return this.dependencies.theme??'classic';}
+  get lavaLevel():number{return lavaHeight(this.tracker.runMilliseconds);}
+  get runSeconds():number{return this.tracker.runMilliseconds/1000;}
+  get highest():number{return Math.floor(this.endlessPeak);}
+  private stream:EndlessStream|null=null;
+  private endlessPeak=0;
+  private bestAtStart=0;
   private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
   private attempt: Attempt | null = null;
   private resumeState: 'playing' | 'waiting' = 'playing';
   private active: ActiveLevel | null = null;
-  private upcoming: PreparedLevel | null = null;
   /** First level of the run, kept so restarting is immediate. */
   private firstLevel: Level | null = null;
   /** Increases whenever a run is replaced, so late loads are ignored. */
@@ -107,7 +117,7 @@ export class Game {
     this.playerView=new PlayerView(false,dependencies.playerAtlas);
     this.ghostView=new PlayerView(true,dependencies.playerAtlas);
     this.particles = new MotionParticles(dependencies.scene);
-    this.hud = new Hud(dependencies.uiRoot, dependencies.bindings);
+    this.hud = new Hud(dependencies.uiRoot, dependencies.bindings,dependencies.mode==='endless');
     this.heightBar = new HeightBar(dependencies.uiRoot);
     const menuActions: PauseActions = {
       resume: () => this.resume(),
@@ -151,6 +161,7 @@ export class Game {
   startRun(seed: number): void {
     this.dependencies.audio.stopFanfare();
     const generation = this.discardUpcoming();
+    if(this.stream)this.disposeLevel();
     this.menu.hide();
     this.blurMenu();
     this.dependencies.input.clear();
@@ -192,9 +203,10 @@ export class Game {
     if (input.takeAction('loop')) this.toggleLoop();
     if (input.takeAction('ghost')) this.toggleGhost();
 
-    // Mesh the next level a piece at a time so the exit only has to swap it in.
-    if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
-    if (this.state === 'waiting' && this.upcoming) this.advance();
+    if(this.stream && (this.state==='playing'||this.state==='waiting')){
+      this.stream.update(this.endlessPeak);
+      if(this.state==='waiting'&&!this.stream.mustWait(this.altitude))this.state='playing';
+    }
 
     const startedAt = performance.now();
     if (this.state === 'playing') this.simulate(Math.min(elapsed, MAX_FRAME_SECONDS));
@@ -205,8 +217,8 @@ export class Game {
   /** Level sizes and preparation timings for the performance panel. */
   metrics(): GameMetrics {
     const active = this.active;
-    const mesh = active?.view.stats;
-    const pending = this.upcoming?.view.stats;
+    const mesh = (this.stream?.viewAt(this.altitude)??active?.view)?.stats;
+    const pending = this.stream?.preparingView?.stats;
     return {
       level:
         active && mesh
@@ -235,8 +247,7 @@ export class Game {
 
   dispose(): void {
     this.discardUpcoming();
-    this.active?.view.dispose();
-    this.active = null;
+    this.disposeLevel();
     this.particles.dispose();
     this.playerView.dispose();
     this.ghostView.dispose();
@@ -252,6 +263,7 @@ export class Game {
 
     while (this.accumulator >= TICK_SECONDS && this.state === 'playing' && this.active) {
       this.accumulator -= TICK_SECONDS;
+      if(this.stream?.mustWait(this.altitude)){this.state='waiting';this.accumulator=0;break;}
       const tickInput = input.takeTick();
       if (
         !this.tracker.started &&
@@ -267,7 +279,14 @@ export class Game {
       if (effect === 'land') this.dependencies.audio.cue('land');
       if (effect === 'jump' || effect === 'wall') this.dependencies.audio.cue('jump');
       this.tracker.tick();
-      this.record(session);
+      if(this.stream){
+        if(this.tracker.started){
+          this.endlessPeak=Math.max(this.endlessPeak,session.player.y);
+          this.dependencies.storage.recordHeight(this.theme,this.endlessPeak,this.tracker.startSeed);
+        }
+        if(this.theme==='lava' && session.player.y<=this.lavaLevel+.08){this.finishEndless('Caught by lava');continue;}
+        if(this.stream.lowest>0 && session.player.y<this.stream.lowest-.25){this.finishEndless('Fell too far');continue;}
+      }else this.record(session);
       for (const event of events) this.handle(event);
     }
   }
@@ -308,11 +327,12 @@ export class Game {
         this.hud.toast('Shield broke — briefly invincible');
         break;
       case 'death':
+        if(this.stream){this.finishEndless('Hit a hazard');break;}
         this.dependencies.audio.fanfare('failure');
         this.resetLevel('Spiked! Level reset');
         break;
       case 'complete':
-        this.completeLevel();
+        if(!this.stream)this.completeLevel();
         break;
     }
   }
@@ -347,43 +367,53 @@ export class Game {
       this.resetLevel(summary);
       return;
     }
-    if (runEnds(this.dependencies.mode, this.looping)) {
-      this.state = 'complete';
-      this.discardUpcoming();
-      queueMicrotask(() => this.dependencies.onComplete(result.milliseconds, result.seed));
-      return;
-    }
-    this.hud.toast(summary);
-    if (this.upcoming) {
-      this.advance();
-    } else {
-      this.state = 'waiting';
-    }
+    this.state='complete';
+    this.discardUpcoming();
+    queueMicrotask(()=>this.dependencies.onComplete(result.milliseconds,result.seed));
   }
 
-  private advance(): void {
-    const next = this.upcoming;
-    if (!next) return;
-    const startedAt = performance.now();
-    this.upcoming = null;
-    next.view.finish();
-    this.tracker.beginNextLevel(next.level.seed);
-    this.install(next);
-    this.state = 'playing';
-    this.prepareNext();
-    this.swapMs = performance.now() - startedAt;
+  private finishEndless(reason:string):void {
+    if(this.state==='complete')return;
+    this.state='complete';
+    const height=Math.floor(this.endlessPeak);
+    const best=this.dependencies.storage.bestHeight(this.theme);
+    const newBest=height>this.bestAtStart;
+    this.dependencies.audio.fanfare(newBest?'record':'failure');
+    const result:EndlessResult={theme:this.theme,seed:this.tracker.startSeed,height,best,newBest,reason};
+    queueMicrotask(()=>{
+      if(this.dependencies.onEndlessComplete)this.dependencies.onEndlessComplete(result);
+      else this.dependencies.onComplete(this.tracker.runMilliseconds,this.tracker.startSeed);
+    });
+  }
+
+  private disposeLevel():void{
+    if(this.stream){this.stream.dispose();this.stream=null;}
+    else this.active?.view.dispose();
+    this.active=null;
   }
 
   private beginRun(level: Level): void {
     this.firstLevel = level;
-    const view = new LevelView(level.stage, this.dependencies.assets);
-    view.finish();
     this.tracker.startRun(level.seed);
-    this.install({ level, view });
+    if(this.dependencies.mode==='endless'){
+      this.disposeLevel();
+      const generation=this.generation;
+      this.stream=new EndlessStream(level,this.theme,this.dependencies.loader,this.dependencies.assets,this.dependencies.scene,
+        error=>this.fail(generation,error));
+      const {first,world}=this.stream;
+      const session=new LevelSession(first.level.seed,first.level.stage,world,
+        player=>this.stream?.hit(player.x,player.y,this.runSeconds)??false);
+      this.active={level:first.level,view:first.view,session};
+      this.endlessPeak=session.player.y;
+      this.bestAtStart=this.dependencies.storage.bestHeight(this.theme);
+      this.attempt=null;this.particles.clear();this.playerView.reset();this.ghostView.group.visible=false;
+      this.previous={x:session.player.x,y:session.player.y};this.camera.snap();this.playerView.group.visible=true;
+    }else{
+      const view=new LevelView(level.stage,this.dependencies.assets);view.finish();
+      this.install({level,view});
+    }
     this.dependencies.input.clear();
-    this.accumulator = 0;
-    this.state = 'playing';
-    this.prepareNext();
+    this.accumulator=0;this.state='playing';
   }
 
   private restartRun(): void {
@@ -427,34 +457,20 @@ export class Game {
     };
   }
 
-  private prepareNext(): void {
-    if (this.dependencies.mode === 'finite') return;
-    const generation = this.generation;
-    this.dependencies.loader.load(nextSeed(this.tracker.seed)).then(
-      (level) => {
-        if (generation !== this.generation) return;
-        // Read its ghost now, so reaching the exit does not wait on storage.
-        this.dependencies.ghosts.load(level.seed);
-        this.upcoming = { level, view: new LevelView(level.stage, this.dependencies.assets) };
-      },
-      (error: unknown) => this.fail(generation, error)
-    );
-  }
-
-  private discardUpcoming(): number {
-    this.upcoming?.view.dispose();
-    this.upcoming = null;
-    this.generation += 1;
+  private discardUpcoming():number {
+    this.generation+=1;
     return this.generation;
   }
 
   private toggleLoop(): void {
+    if(this.stream){this.hud.toast('Endless has no summit to loop');return;}
     this.looping = !this.looping;
     this.hud.toast(this.looping ? 'Looping this seed' : 'Loop off');
     if (this.state === 'paused' || this.state === 'failed') this.showMenu();
   }
 
   private toggleGhost(): void {
+    if(this.stream){this.hud.toast('Ghosts are available in seeded towers');return;}
     const enabled = !this.dependencies.storage.ghostEnabled;
     this.dependencies.storage.setGhostEnabled(enabled);
     this.hud.toast(
@@ -469,6 +485,7 @@ export class Game {
 
   private resetLevel(message: string): void {
     if (!this.active) return;
+    if(this.stream){this.restartRun();return;}
     this.particles.clear();
     this.playerView.reset();this.ghostView.reset();
     this.active.session.reset();
@@ -510,6 +527,8 @@ export class Game {
       previousSeed: this.tracker.previousSeed,
       canResume: this.state === 'paused',
       looping: this.looping,
+      endless:this.dependencies.mode==='endless',
+      ...(this.stream?{heightScore:this.highest,topScore:storage.bestHeight(this.theme)}:{}),
       ghost: storage.ghostEnabled,
       message: this.message,
       saved: storage.savedSeeds.map((seed) => ({ seed, best: storage.bestTimes(seed) })),
@@ -531,7 +550,7 @@ export class Game {
       const x = this.previous.x + (player.x - this.previous.x) * blend;
       const y = this.previous.y + (player.y - this.previous.y) * blend;
 
-      view.sync((key) => session.world.isRemoved(key));
+      if(!this.stream)view.sync((key) => session.world.isRemoved(key));
       this.playerView.update(
         {
           x,
@@ -547,14 +566,20 @@ export class Game {
       );
       this.camera.update(camera, x, y, columns, elapsed);
       this.presentationTime+=Math.max(0,elapsed);
-      view.updateTorchLights(camera.position,this.presentationTime);
-      this.drawGhost(y, blend, columns);
+      if(this.stream){
+        this.stream.draw(camera.position,this.runSeconds,y);
+        this.heightBar.updateEndless(this.altitude,this.dependencies.storage.bestHeight(this.theme));
+      }else{
+        view.updateTorchLights(camera.position,this.presentationTime);
+        this.drawGhost(y,blend,columns);
+      }
     }
 
     const ghostShown = this.dependencies.storage.ghostEnabled;
     this.hud.update({
-      level: this.tracker.level,
+      level: this.stream?Math.floor(this.altitude/this.stream.height)+1:this.tracker.level,
       seed: this.tracker.seed,
+      ...(this.stream?{endless:{peak:this.highest,best:this.dependencies.storage.bestHeight(this.theme),lava:this.theme==='lava'?this.lavaLevel:undefined}}:{}),
       looping: this.looping,
       levelMilliseconds: this.tracker.levelMilliseconds,
       runMilliseconds: this.tracker.runMilliseconds,
@@ -573,7 +598,7 @@ export class Game {
         this.state === 'loading'
           ? 'Building level…'
           : this.state === 'waiting'
-            ? 'Preparing next level…'
+            ? 'Preparing the next section…'
             : '',
     });
   }

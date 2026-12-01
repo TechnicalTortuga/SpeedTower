@@ -11,7 +11,8 @@ import type { LevelAssets } from '../../rendering/level_view';
 import { VoxelStage } from '../../world/stage';
 import { BlockType } from '../../world/block_types';
 import { nextSeed } from '../seeds';
-import type { RunMode } from '../modes';
+import type { LevelSession } from '../level_session';
+import type { EndlessTheme, RunMode } from '../modes';
 
 // No DOM/WebGL is needed to exercise the real Game, LevelSession, tracker,
 // ghost recorder and controller; presentation adapters alone are stubbed.
@@ -20,7 +21,7 @@ vi.mock('../../ui/hud', () => ({
   formatTime: (ms:number) => String(ms), formatDelta: (ms:number) => String(ms)
 }));
 vi.mock('../../ui/height_bar', () => ({
-  HeightBar: class { update() {} dispose() {} }, climbProgress: () => 0
+  HeightBar: class { update() {} updateEndless() {} dispose() {} }, climbProgress: () => 0
 }));
 vi.mock('../../ui/pause_menu', () => ({
   PauseMenu: class { hide() {} show() {} back() {return false;} dispose() {} }
@@ -31,7 +32,7 @@ vi.mock('../../rendering/level_view', async importOriginal => {
   const three = await import('three');
   return { ...original, LevelView: class {
     group = new three.Group(); ready = true;
-    finish() {} buildStep() {} sync() {} updateTorchLights() {} dispose() { this.group.removeFromParent(); }
+    finish() {} buildStep() {} sync() {} updateTorchLights() {} deactivateTorchLights() {} dispose() { this.group.removeFromParent(); }
   }};
 });
 
@@ -43,9 +44,9 @@ function makeStage(): VoxelStage {
   return stage;
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-async function launch(mode:RunMode, best?: number, hazard = false) {
+async function launch(mode:RunMode, best?: number, hazard = false, theme:EndlessTheme='classic') {
   const input = new KeyboardInput(new KeyBindings());
-  const complete = vi.fn(), exit = vi.fn();
+  const complete = vi.fn(), exit = vi.fn(), endlessComplete=vi.fn();
   const load = vi.fn(async (seed:number) => {
     const stage = makeStage();
     if (hazard) stage.setVoxel(4,1,1,BlockType.HAZARD_SPIKE);
@@ -58,7 +59,7 @@ async function launch(mode:RunMode, best?: number, hazard = false) {
   const loader = {load, dispose: vi.fn()} as unknown as LevelLoader;
   const game = new Game({scene:new THREE.Scene(), assets:{} as LevelAssets, loader, input,
     bindings:new KeyBindings(), storage, ghosts:new GhostStorage(null),
-    uiRoot:{} as HTMLElement, mode, audio, onComplete:complete, onExit:exit});
+    uiRoot:{} as HTMLElement, mode, theme,audio, onComplete:complete,onEndlessComplete:endlessComplete, onExit:exit});
   game.startRun(13327);
   await flush();
   const camera = new THREE.PerspectiveCamera();
@@ -68,7 +69,10 @@ async function launch(mode:RunMode, best?: number, hazard = false) {
     input.press('KeyA');
     for(let i=0;i<frames;i++) { time+=.1; game.frame(time,camera); await flush(); }
   };
-  return {game,input,complete,load,walk,fanfare};
+  const step=async(frames:number)=>{
+    for(let i=0;i<frames;i++){time+=.1;game.frame(time,camera);await flush();}
+  };
+  return {game,input,complete,load,walk,fanfare,step,storage,endlessComplete};
 }
 beforeEach(() => { vi.stubGlobal('document',{activeElement:null}); vi.stubGlobal('HTMLElement',class {}); });
 afterEach(() => vi.unstubAllGlobals());
@@ -102,14 +106,43 @@ describe('app-to-run integration',()=>{
     expect(fanfare).toHaveBeenCalledWith('failure');
     game.dispose();
   });
-  it('continues through multiple portals in endless mode without a finite result',async()=>{
-    const {game,complete,load,walk}=await launch('endless');
-    await walk(24);
+  it('ends a lava run when the rising surface reaches the player and keeps the local best',async()=>{
+    const {game,input,step,storage,endlessComplete,complete}=await launch('endless',undefined,false,'lava');
+    input.press('KeyW');
+    await step(300);
+    input.release('KeyW');
+    expect(endlessComplete).toHaveBeenCalledTimes(1);
+    expect(endlessComplete.mock.calls[0]![0]).toMatchObject({theme:'lava',reason:'Caught by lava',height:1,best:1});
+    expect(complete).not.toHaveBeenCalled();
+    expect(storage.bestHeight('lava')).toBe(1);
+    expect(storage.bestHeight('classic')).toBe(0);
+    game.dispose();
+  });
+  it('climbs multiple seamless sections with the same session, inventory and clock',async()=>{
+    const {game,input,complete,load,step,storage}=await launch('endless');
+    await step(6);
+    // Position at the original summit to exercise continuous ladder motion, not a portal.
+    const active=(game as unknown as {active:{session:LevelSession}}).active;
+    const session=active.session;
+    session.player.x=5.5;session.player.y=1;
+    session.boosts.collect('shield');
+    input.press('KeyW');
+    await step(110);
+    input.release('KeyW');
+    expect((game as unknown as {active:{session:LevelSession}}).active.session).toBe(session);
+    expect(session.boosts.shield).toBe(true);
     expect(complete).not.toHaveBeenCalled();
     expect(load.mock.calls.length).toBeGreaterThan(3);
     expect(load.mock.calls[1]![0]).toBe(nextSeed(13327));
     expect(game.altitude).toBeGreaterThan(24);
-    expect(game.stageOffset).toBeGreaterThanOrEqual(24);
+    expect(game.stageOffset).toBe(0);
+    expect(game.sectionIndices.length).toBeLessThanOrEqual(5);
+    expect(storage.bestHeight('classic')).toBeGreaterThan(24);
+    expect(game.runSeconds).toBeGreaterThan(8);
+    const peak=storage.bestHeight('classic');
+    input.press('KeyR');input.release('KeyR');await step(2);
+    expect(game.altitude).toBeLessThan(2);
+    expect(storage.bestHeight('classic')).toBe(peak);
     game.dispose();
   });
 });

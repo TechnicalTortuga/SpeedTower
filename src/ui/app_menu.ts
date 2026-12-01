@@ -1,13 +1,14 @@
-import { CAMPAIGN_SEEDS, isSynthwaveSeed, type RunSpec } from '../run/modes';
+import { CAMPAIGN_SEEDS, ENDLESS_THEMES, isSynthwaveSeed, type EndlessResult, type RunSpec } from '../run/modes';
 import { parseSeed, randomSeed } from '../run/seeds';
 import type { GameAudio } from '../run/audio';
+import type { RunStorage } from '../run/storage';
 import { button, create } from './dom';
 import { formatTime } from './hud';
 
 export class AppMenu {
   private readonly root: HTMLElement;
   private back: (()=>void)|null=null;
-  constructor(parent: HTMLElement, private readonly audio: GameAudio, private readonly start: (spec: RunSpec) => void) {
+  constructor(parent: HTMLElement, private readonly audio: GameAudio, private readonly start: (spec: RunSpec) => void, private readonly storage?:RunStorage) {
     this.root = create(parent,'main');
     this.root.className='app-menu';this.root.setAttribute('aria-label','SpeedTower title menu');
     this.root.addEventListener('keydown',this.navigate);
@@ -56,8 +57,27 @@ export class AppMenu {
   private play():void{
     const panel=this.panel('play','PLAY','',()=>this.home());
     this.action(panel,'Seeded towers',()=>this.seeds(),'Reach the summit.');
-    this.action(panel,'Endless ascent',()=>this.start({mode:'endless',seed:randomSeed()}),'No final tower.');
+    this.action(panel,'Endless ascent',()=>this.endless(),'Climb continuously and beat your height record.');
     this.action(panel,'Back',()=>this.home()).classList.add('app-back');
+  }
+  private endless():void{
+    const panel=this.panel('endless','ENDLESS ASCENT','Choose an environment',()=>this.play());
+    for(const entry of ENDLESS_THEMES){
+      const best=this.storage?.bestHeight(entry.theme)??0;
+      const b=this.action(panel,entry.name,()=>this.start({mode:'endless',theme:entry.theme,seed:randomSeed()}),
+        entry.description+'  /  Best: '+best);
+      if(entry.theme==='synthwave')b.classList.add('app-synthwave');
+      if(entry.theme==='lava')b.classList.add('app-lava');
+    }
+    this.action(panel,'Back',()=>this.play()).classList.add('app-back');
+  }
+  endlessResults(result:EndlessResult):void{
+    const panel=this.panel('endless-results',result.newBest?'NEW HEIGHT RECORD':'RUN ENDED',
+      result.reason+'  /  Height '+result.height+'  /  Best '+result.best,()=>this.endless());
+    this.action(panel,'Retry seed',()=>this.start({mode:'endless',theme:result.theme,seed:result.seed}));
+    this.action(panel,'New tower',()=>this.start({mode:'endless',theme:result.theme,seed:randomSeed()}));
+    this.action(panel,'Select environment',()=>this.endless());
+    this.action(panel,'Main menu',()=>this.home()).classList.add('app-back');
   }
   private seeds():void{
     const panel=this.panel('seeds','SELECT TOWER','',()=>this.play());

@@ -153,6 +153,7 @@ export class SynthwaveEnvironment {
     color:0x42d8f6,transparent:true,opacity:0,depthWrite:false,depthTest:true,
   });
   private readonly matrix=new THREE.LineSegments(this.matrixGeometry,this.matrixMaterial);
+  private readonly matrixCopies=new Map<number,THREE.LineSegments>();
   private altitude=0;
   private readonly sunVector=new THREE.Vector3();
   private readonly up=new THREE.Vector3(0,1,0);
@@ -166,9 +167,10 @@ export class SynthwaveEnvironment {
   }
   setActive(active:boolean, altitude=0):void {
     this.group.visible=active;
+    if(!active)this.clearMatrixCopies();
     this.altitude=Math.max(0,altitude);
   }
-  update(camera:THREE.PerspectiveCamera, altitude:number, stageOffset:number):void {
+  update(camera:THREE.PerspectiveCamera, altitude:number, stageOffset:number,endless=false):void {
     this.altitude+=(Math.max(0,altitude)-this.altitude)*.07;
     const {night,matrix}=synthwaveProgress(this.altitude);
     this.sky.position.copy(camera.position);this.sky.scale.setScalar(camera.far*.85);
@@ -182,11 +184,20 @@ export class SynthwaveEnvironment {
     this.ground.position.y=-20-Math.max(0,stageOffset)*BLOCK_SIZE;
     this.groundShader.uniforms.uNight!.value=night;
     this.matrix.position.y=-Math.max(0,stageOffset)*BLOCK_SIZE;
-    this.matrix.visible=matrix>.012;
+    const cycle=Math.max(0,Math.floor((altitude-60)/72));
+    const wanted=endless?new Set([Math.max(0,cycle-1),cycle,cycle+1]):new Set([0]);
+    this.matrix.visible=matrix>.012&&wanted.has(0);
     this.matrixMaterial.opacity=matrix*(.58+SYNTHWAVE_BEAT.value*.08);
+    for(const [i,copy] of this.matrixCopies)if(!wanted.has(i)){copy.removeFromParent();this.matrixCopies.delete(i);}
+    if(endless&&matrix>.012)for(const i of wanted)if(i>0&&!this.matrixCopies.has(i)){
+      const copy=new THREE.LineSegments(this.matrixGeometry,this.matrixMaterial);
+      copy.frustumCulled=false;copy.position.y=i*72*BLOCK_SIZE;this.group.add(copy);this.matrixCopies.set(i,copy);
+    }
+    for(const copy of this.matrixCopies.values())copy.visible=matrix>.012;
   }
+  private clearMatrixCopies():void {for(const copy of this.matrixCopies.values())copy.removeFromParent();this.matrixCopies.clear();}
   dispose():void {
-    this.group.removeFromParent();this.group.clear();
+    this.clearMatrixCopies();this.group.removeFromParent();this.group.clear();
     for(const resource of [this.skyGeometry,this.skyShader,this.groundGeometry,this.groundShader,this.matrixGeometry,this.matrixMaterial])resource.dispose();
   }
 }

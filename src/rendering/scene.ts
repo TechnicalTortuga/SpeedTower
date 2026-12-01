@@ -14,6 +14,7 @@ export interface SceneHandle {
   renderer: THREE.WebGLRenderer;
   start(): void;
   setSynthwave(active: boolean): void;
+  setCoreSections(indices:readonly number[]):void;
   setPresentation(presentation: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null): void;
   dispose(): void;
 }
@@ -71,6 +72,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   const core = new THREE.Mesh<THREE.CylinderGeometry,THREE.Material>(coreGeometry, coreMaterial);
   core.position.y = coreHeight / 2;
   scene.add(core);
+  const extraCores=new Map<number,THREE.Mesh<THREE.CylinderGeometry,THREE.Material>>();
 
   let presentation: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null;
   const resize = (): void => {
@@ -108,6 +110,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     frameId = 0;
     window.removeEventListener('resize', resize);
     stone.dispose();
+    for(const mesh of extraCores.values())mesh.removeFromParent();extraCores.clear();
     coreGeometry.dispose();
     coreMaterial.dispose();synthwaveCoreMaterial.dispose();
     postPass.dispose();outputPass.dispose();composer.dispose();
@@ -119,6 +122,17 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     presentation=next;
     if(next){next.camera.aspect=camera.aspect;next.camera.updateProjectionMatrix();}
   };
-  const setSynthwave=(active:boolean):void=>{core.material=active?synthwaveCoreMaterial:coreMaterial;};
-  return { scene, camera, renderer, start, dispose, setPresentation,setSynthwave };
+  const setSynthwave=(active:boolean):void=>{
+    core.material=active?synthwaveCoreMaterial:coreMaterial;
+    for(const mesh of extraCores.values())mesh.material=core.material;
+  };
+  const setCoreSections=(indices:readonly number[]):void=>{
+    const wanted=new Set(indices);core.visible=wanted.has(0);
+    for(const [index,mesh] of extraCores)if(!wanted.has(index)){mesh.removeFromParent();extraCores.delete(index);}
+    for(const index of wanted)if(index!==0&&!extraCores.has(index)){
+      const mesh=new THREE.Mesh(coreGeometry,core.material);mesh.position.y=(index+.5)*coreHeight;
+      scene.add(mesh);extraCores.set(index,mesh);
+    }
+  };
+  return { scene, camera, renderer, start, dispose, setPresentation,setSynthwave,setCoreSections };
 }

@@ -243,6 +243,7 @@ export class LevelView {
   }
 
   updateTorchLights(camera:THREE.Vector3,elapsed:number):void{this.torches.update(camera,elapsed);}
+  deactivateTorchLights():void{this.torches.deactivate();}
 
   dispose(): void {
     this.torches.dispose();

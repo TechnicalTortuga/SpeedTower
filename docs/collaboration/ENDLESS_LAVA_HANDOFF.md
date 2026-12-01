@@ -1,0 +1,11 @@
+# Continuous endless tower and environment variants
+
+Branch: feature/technicaltortuga/endless-lava; based on integrated main 147876d.
+
+- Endless uses the existing validated generator and one absolute collision world. A section's former summit portal becomes a ladder, connected to the next section through a pass-through floor. No portals, player teleport, new session, inventory reset, or clock reset at boundaries. Two sections are prefetched above the highest reached section and two below are retained; older geometry and transient collision state are disposed. Falling below the retained world ends the run.
+- Every variant stores its local personal best block height separately from existing timed seed records. Highest reached height is displayed and persisted as it increases; the results screen can retry the seed or select another environment.
+- Classic uses existing stone terrain and height sky. Endless Neon Horizon retains its dedicated track and beat-pulsed materials, and streams further overhead lattice layers.
+- Inferno Basin has a real rising lava hazard (initial grace, about 0.24 blocks/sec), deterministic swinging spikeballs attached to generated ledges with clear swing corridors, base spikes that are retained only when the original route remains reachable, and decorative pendulums fixed to basin-wall poles. Collision and rendering use the same swing function and run clock. Shields absorb spike/ball hits, not lava. Decorative lava bubbles/droplets have a capped instanced pool.
+- Lava shading combines two flowing distorted nearest-filter texture layers with a hot crack mask. Original procedural lava tile fallback; optional licensed local-art/lava.png can replace it without committing a third-party pack.
+- Review ownership: generation/physics bridge in world/endless_sections.ts and player/endless_world.ts; renderer uses existing LevelView with offset groups and a bounded core section map. No finite routes, movement envelope, worker protocol or finite best-time storage are replaced. Omar and Adrian should review seam and moving hazard integration.
+- Local-only scores; no backend leaderboard. Very extreme heights remain subject to normal floating-point precision limitations. Falling within retained chunks is recoverable.
