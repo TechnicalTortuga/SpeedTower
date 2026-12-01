@@ -1,0 +1,89 @@
+import * as THREE from 'three';
+import { Landscape } from '../lighting/landscape';
+import { HeightSky } from '../lighting/sky';
+import { pixelTile } from '../lighting/pixel_materials';
+import { BLOCK_SIZE } from '../shared/constants';
+
+/** A deliberately composed independent title stage. It never loads or updates a gameplay session. */
+export class TitleScene {
+  readonly scene=new THREE.Scene();
+  readonly camera=new THREE.PerspectiveCamera(46,1,10,105000);
+  private readonly sky: HeightSky;
+  private readonly landscape: Landscape;
+  private readonly tower=new THREE.Group();
+  private readonly geometry: THREE.BufferGeometry[]=[];
+  private readonly stone=pixelTile('stone');
+  private readonly materials: THREE.Material[]=[];
+  constructor(coreRadius: number, coreHeight: number) {
+    this.scene.name='Title landscape';
+    this.scene.background=new THREE.Color(0x202e31);
+    this.scene.add(new THREE.HemisphereLight(0x9ac3bb,0x302c23,1.35));
+    const light=new THREE.DirectionalLight(0xffdfad,2.1);
+    light.position.set(-11500,14500,18000);this.scene.add(light);
+    this.landscape=new Landscape(this.scene,coreRadius,true);
+    this.sky=new HeightSky(this.scene);
+    this.stone.repeat.set(15,7);
+    const wall=new THREE.MeshStandardMaterial({map:this.stone,color:0xe0d0b7,roughness:1});
+    const trim=new THREE.MeshStandardMaterial({map:this.stone,color:0x9f937a,roughness:1});
+    const inset=new THREE.MeshBasicMaterial({color:0x202b2b});
+    const beacon=new THREE.MeshBasicMaterial({color:0xb0efcb});
+    this.materials.push(wall,trim,inset,beacon);
+    this.scene.add(this.tower);
+    const cylinder=(top:number,bottom:number,h:number,y:number,material:THREE.Material,segments=32)=>{
+      const geometry=new THREE.CylinderGeometry(top,bottom,h,segments);
+      this.geometry.push(geometry);const mesh=new THREE.Mesh(geometry,material);
+      mesh.position.y=y;this.tower.add(mesh);return mesh;
+    };
+    cylinder(coreRadius*1.28,coreRadius*1.38,315,135,trim);
+    cylinder(coreRadius*1.12,coreRadius*1.3,350,455,wall);
+    const tiers=6, h=(coreHeight-700)/tiers;
+    for(let i=0;i<tiers;i++){
+      const r=coreRadius*(1.05-i*.042),base=640+i*h;
+      cylinder(r*.97,r,h,base+h/2,wall);
+      cylinder(r*1.095,r*1.02,230,base+h-50,trim);
+      cylinder(r*1.05,r*1.085,120,base+40,trim);
+      // Slit windows and a few projecting ledges evoke the playable tower without creating gameplay geometry.
+      const windowGeo=new THREE.BoxGeometry(.36*BLOCK_SIZE,2.6*BLOCK_SIZE,.12*BLOCK_SIZE);
+      this.geometry.push(windowGeo);
+      for(let j=0;j<10;j++){
+        const angle=j*Math.PI*2/10+i*.24;
+        const mesh=new THREE.Mesh(windowGeo,inset);
+        const wr=r*.985+12;
+        mesh.position.set(Math.sin(angle)*wr,base+h*.48,Math.cos(angle)*wr);
+        mesh.rotation.y=angle;this.tower.add(mesh);
+      }
+      const ledge=new THREE.BoxGeometry(2.5*BLOCK_SIZE,.34*BLOCK_SIZE,.97*BLOCK_SIZE);
+      this.geometry.push(ledge);
+      for(let j=0;j<4;j++){
+        const angle=j*Math.PI/2+i*.61;
+        const mesh=new THREE.Mesh(ledge,trim);
+        mesh.position.set(Math.sin(angle)*(r+65),base+h*(j%2?.24:.67),Math.cos(angle)*(r+65));
+        mesh.rotation.y=angle;this.tower.add(mesh);
+      }
+    }
+    const top=640+tiers*h, radius=coreRadius*.85;
+    cylinder(radius*1.13,radius,250,top+130,trim);
+    const merlon=new THREE.BoxGeometry(.72*BLOCK_SIZE,1.55*BLOCK_SIZE,.86*BLOCK_SIZE);this.geometry.push(merlon);
+    for(let i=0;i<20;i++){
+      const a=i*Math.PI/10;
+      const mesh=new THREE.Mesh(merlon,wall);mesh.position.set(Math.sin(a)*radius,top+390,Math.cos(a)*radius);
+      mesh.rotation.y=a;this.tower.add(mesh);
+    }
+    cylinder(.14*radius,.19*radius,450,top+320,beacon,12);
+  }
+  update(elapsed:number):void {
+    const narrow=this.camera.aspect<1.1;
+    const distance=narrow?21600:20800;
+    const drift=Math.sin(elapsed*.16)*.035;
+    this.camera.position.set((narrow?3500:5300)+Math.sin(drift)*distance,3700,distance);
+    this.camera.lookAt(narrow?-1400:-4700,6800,0);
+    this.landscape.update(20,0,elapsed,true);
+    this.sky.update(this.camera,8);
+  }
+  dispose():void {
+    this.landscape.dispose();this.sky.dispose();this.stone.dispose();
+    for(const g of this.geometry)g.dispose();
+    for(const m of this.materials)m.dispose();
+    this.tower.removeFromParent();this.tower.clear();
+  }
+}

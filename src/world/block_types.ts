@@ -17,6 +17,8 @@ export enum BlockType {
   CHEST = 11,
   PORTAL_START = 12,
   PORTAL_EXIT = 13,
+  /** Decorative entity only; never occupies the collision voxel grid. */
+  TORCH = 14,
 }
 
 /**

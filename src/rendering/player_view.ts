@@ -1,90 +1,50 @@
 import * as THREE from 'three';
-import { PLAYER_HEIGHT, PLAYER_WIDTH } from '../player/tuning';
+import { PLAYER_HEIGHT } from '../player/tuning';
 import { BLOCK_SIZE } from '../shared/constants';
 import { towerFacing, towerPosition } from './level_view';
+import { SpriteAnimator, SPRITE_COUNT, type SpriteMotion } from './sprite_animation';
+export { spriteFrame } from './sprite_animation';
 
-/** The avatar stands slightly in front of the block centres so ladders sit behind it. */
-const OUTWARD = 0.3;
-/** The ghost runs just behind the player, who therefore stays on top when they overlap. */
-const GHOST_OUTWARD = 0.2;
-
-export interface PlayerPose {
-  x: number;
-  y: number;
-  facing: -1 | 1;
-  shield: boolean;
-  speedBoost: boolean;
-  jumpBoost: boolean;
+export interface PlayerPose extends SpriteMotion{
+  x:number;y:number;facing:-1|1;shield:boolean;speedBoost:boolean;jumpBoost:boolean;
 }
-
-export class PlayerView {
-  readonly group = new THREE.Group();
-  private readonly bodyGeometry = new THREE.BoxGeometry(
-    PLAYER_WIDTH * BLOCK_SIZE,
-    PLAYER_HEIGHT * BLOCK_SIZE,
-    0.4 * BLOCK_SIZE
-  );
-  private readonly visorGeometry = new THREE.BoxGeometry(
-    0.35 * BLOCK_SIZE,
-    0.22 * BLOCK_SIZE,
-    0.1 * BLOCK_SIZE
-  );
-  private readonly shieldGeometry = new THREE.SphereGeometry(1.05 * BLOCK_SIZE, 20, 14);
-  private readonly bodyMaterial: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
-  private readonly visorMaterial: THREE.MeshBasicMaterial;
-  private readonly shieldMaterial = new THREE.MeshBasicMaterial({
-    color: 0x6fd8ff,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-  });
-  private readonly visor: THREE.Mesh;
-  private readonly shield: THREE.Mesh;
-
-  /** A ghost is a see-through copy that keeps one colour. */
-  constructor(private readonly isGhost = false) {
-    this.group.name = isGhost ? 'Ghost' : 'Player';
-    const seeThrough = (opacity: number) => ({ transparent: true, opacity, depthWrite: false });
-    this.bodyMaterial = isGhost
-      ? new THREE.MeshBasicMaterial({ color: 0xdfe9ff, ...seeThrough(0.35) })
-      : new THREE.MeshStandardMaterial({ color: 0x2456ff });
-    this.visorMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      ...(isGhost ? seeThrough(0.6) : {}),
-    });
-    const body = new THREE.Mesh(this.bodyGeometry, this.bodyMaterial);
-    this.visor = new THREE.Mesh(this.visorGeometry, this.visorMaterial);
-    this.shield = new THREE.Mesh(this.shieldGeometry, this.shieldMaterial);
-    body.position.y = (PLAYER_HEIGHT / 2) * BLOCK_SIZE;
-    this.shield.position.y = body.position.y;
-    this.visor.position.set(0, (PLAYER_HEIGHT - 0.35) * BLOCK_SIZE, 0.22 * BLOCK_SIZE);
-    this.group.add(body, this.visor, this.shield);
+/** The fallback texture is used only by headless unit tests without browser image loading. */
+function testAtlas():THREE.DataTexture {
+  const data=new Uint8Array(SPRITE_COUNT*4);
+  for(let i=0;i<SPRITE_COUNT;i++)data.set([115,184,190,255],i*4);
+  const tex=new THREE.DataTexture(data,SPRITE_COUNT,1);
+  tex.repeat.set(1/SPRITE_COUNT,1);tex.needsUpdate=true;return tex;
+}
+/** Feet-anchored planar sprite aligned to the same cylindrical transform as blocks/objects. */
+export class PlayerView{
+  readonly group=new THREE.Group();
+  readonly animator=new SpriteAnimator();
+  private readonly atlas:THREE.Texture;
+  private readonly geometry=new THREE.PlaneGeometry(PLAYER_HEIGHT*BLOCK_SIZE/0.86,PLAYER_HEIGHT*BLOCK_SIZE/0.86);
+  private readonly material:THREE.MeshBasicMaterial;
+  private readonly avatar:THREE.Mesh;
+  private readonly shieldGeometry=new THREE.SphereGeometry(1.05*BLOCK_SIZE,20,14);
+  private readonly shieldMaterial=new THREE.MeshBasicMaterial({color:0x6fd8ff,transparent:true,opacity:.28,depthWrite:false});
+  private readonly shield=new THREE.Mesh(this.shieldGeometry,this.shieldMaterial);
+  constructor(private readonly isGhost=false,atlas?:THREE.Texture){
+    this.group.name=isGhost?'Ghost':'Player';
+    this.atlas=atlas?atlas.clone():testAtlas();
+    if(atlas)this.atlas.needsUpdate=true;
+    this.material=new THREE.MeshBasicMaterial({map:this.atlas,transparent:true,alphaTest:.15,opacity:isGhost?.35:1,depthWrite:!isGhost,side:THREE.DoubleSide});
+    this.avatar=new THREE.Mesh(this.geometry,this.material);
+    this.avatar.position.y=PLAYER_HEIGHT*BLOCK_SIZE/.86/2;
+    this.shield.position.y=PLAYER_HEIGHT*BLOCK_SIZE/2;
+    this.group.add(this.avatar,this.shield);
   }
-
-  update(pose: PlayerPose, columns: number): void {
-    const outward = this.isGhost ? GHOST_OUTWARD : OUTWARD;
-    towerPosition(pose.x, pose.y, columns, outward, this.group.position);
-    this.group.rotation.y = towerFacing(pose.x, columns);
-    // Local +X points toward decreasing columns.
-    this.visor.position.x = -pose.facing * 0.17 * BLOCK_SIZE;
-    this.shield.visible = pose.shield;
-    if (this.isGhost) return;
-    this.bodyMaterial.color.setHex(
-      pose.speedBoost ? 0xff7a1a : pose.jumpBoost ? 0xa83cff : 0x2456ff
-    );
+  reset():void{this.animator.reset();}
+  update(pose:PlayerPose,columns:number,seconds=0):void{
+    towerPosition(pose.x,pose.y,columns,this.isGhost?.2:.36,this.group.position);
+    this.group.rotation.y=towerFacing(pose.x,columns);
+    const frame=this.animator.update(pose,seconds);
+    this.avatar.scale.x=this.animator.state==='wall'&&pose.wallSide?pose.wallSide:-pose.facing;
+    this.atlas.offset.x=frame/SPRITE_COUNT;
+    this.shield.visible=pose.shield;
+    this.material.color.setHex(this.isGhost?0xc9d9ff:pose.speedBoost?0xffc084:pose.jumpBoost?0xefcaff:0xffffff);
   }
-
-  dispose(): void {
-    this.group.removeFromParent();
-    for (const resource of [
-      this.bodyGeometry,
-      this.visorGeometry,
-      this.shieldGeometry,
-      this.bodyMaterial,
-      this.visorMaterial,
-      this.shieldMaterial,
-    ]) {
-      resource.dispose();
-    }
-  }
+  dispose():void{this.group.removeFromParent();this.atlas.dispose();this.geometry.dispose();this.material.dispose();this.shieldGeometry.dispose();this.shieldMaterial.dispose();}
 }

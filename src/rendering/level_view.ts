@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { pixelTile } from '../lighting/pixel_materials';
+import { JumpPadEffect } from '../lighting/effects';
+import { TorchAssets, TorchField } from '../lighting/torch_lights';
 import { loadLadderGeometries, createLadderBuilder } from '../meshing/ladder';
 import { Layer, type BlockGrid, type CustomBlockBuilder } from '../meshing/layer';
 import { createCellModelBuilder } from '../meshing/model';
@@ -38,6 +41,8 @@ export interface LevelAssets {
   crumbleMaterial: THREE.Material;
   chest: { geometry: THREE.BufferGeometry; material: THREE.Material };
   pad: { geometry: THREE.BufferGeometry; material: THREE.Material };
+  padEffect: JumpPadEffect;
+  torchAssets:TorchAssets;
   portalGeometry: THREE.BufferGeometry;
   startMaterial: THREE.Material;
   exitMaterial: THREE.Material;
@@ -51,6 +56,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     loadPlatformGeometries(),
     loadLadderGeometries(),
   ]);
+  const ladderBuilder = createLadderBuilder(ladder);
   const builders = new Map<BlockType, CustomBlockBuilder>([
     [BlockType.HAZARD_SPIKE, createSpikeBuilder(spike)],
     [BlockType.RAMP_UP_RIGHT, createRampBuilder(ramp)],
@@ -58,24 +64,28 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     // half turn; mirroring X leaves it unchanged.
     [BlockType.RAMP_UP_LEFT, createCellModelBuilder(ramp, { rotationYOffset: -Math.PI / 2 })],
     [BlockType.ONE_WAY_PLATFORM, createPlatformBuilder(platform)],
-    [BlockType.VINES, createLadderBuilder(ladder)],
+    [BlockType.VINES, (cell) => ladderBuilder(cell).map(part => ({ ...part, color: 0xc9a36b }))],
   ]);
 
-  const glow = (color: number): THREE.Material =>
-    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45 });
+  const metal = pixelTile('metal'), boost = pixelTile('boost'), crumbling = pixelTile('stone');
+  const glow = (color: number, map?: THREE.Texture): THREE.Material =>
+    new THREE.MeshStandardMaterial({ color, map, emissive: color, emissiveIntensity: 0.3 });
   const crumbleMaterial = new THREE.MeshStandardMaterial({
+    map: crumbling,
     color: 0xc98a45,
     vertexColors: true,
     roughness: 0.95,
   });
   const chest = {
     geometry: new THREE.BoxGeometry(0.7 * BLOCK_SIZE, 0.55 * BLOCK_SIZE, 0.6 * BLOCK_SIZE),
-    material: glow(0xffc21a),
+    material: glow(0xffc21a, metal),
   };
   const pad = {
     geometry: new THREE.BoxGeometry(0.9 * BLOCK_SIZE, 0.25 * BLOCK_SIZE, 0.9 * BLOCK_SIZE),
-    material: glow(0x2ee66b),
+    material: glow(0x2ee66b, boost),
   };
+  const padEffect=new JumpPadEffect();
+  const torchAssets=new TorchAssets();
   const portalGeometry = new THREE.TorusGeometry(0.75 * BLOCK_SIZE, 0.14 * BLOCK_SIZE, 12, 32);
   const startMaterial = glow(0x4f6bff);
   const exitMaterial = glow(0x21f3ff);
@@ -86,11 +96,15 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     crumbleMaterial,
     chest,
     pad,
+    padEffect,
+    torchAssets,
     portalGeometry,
     startMaterial,
     exitMaterial,
     dispose() {
+      padEffect.dispose();torchAssets.dispose();
       for (const resource of [
+        metal, boost, crumbling,
         crumbleMaterial,
         chest.geometry,
         chest.material,
@@ -122,6 +136,7 @@ export function materialSamples(assets: LevelAssets): THREE.Group {
   ]) {
     group.add(new THREE.Mesh(assets.chest.geometry, material));
   }
+  group.add(assets.padEffect.create());
   return group;
 }
 
@@ -150,6 +165,7 @@ function bufferBytes(geometry: THREE.BufferGeometry): number {
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly layers: Layer[] = [];
+  private readonly torches=new TorchField(this.group);
   private readonly removable = new Map<number, THREE.Object3D>();
   private readonly steps: (() => void)[] = [];
   private nextStep = 0;
@@ -179,7 +195,13 @@ export class LevelView {
         this.addLayer(terrain, from, to - from, assets.blockMaterial, assets.builders)
       );
     }
-    this.steps.push(() => this.addObjects(source, assets));
+    this.steps.push(() => {this.addObjects(source, assets);for(const e of stage.entities){
+      if(e.type!==BlockType.TORCH)continue;
+      const torch=assets.torchAssets.create();
+      towerPosition(e.x+.5,e.y+.35,stage.width,-.30,torch.group.position);
+      torch.group.rotation.y=towerFacing(e.x+.5,stage.width);
+      this.group.add(torch.group);this.torches.add(torch);
+    }});
   }
 
   get ready(): boolean {
@@ -220,7 +242,10 @@ export class LevelView {
     for (const [key, object] of this.removable) object.visible = !isRemoved(key);
   }
 
+  updateTorchLights(camera:THREE.Vector3,elapsed:number):void{this.torches.update(camera,elapsed);}
+
   dispose(): void {
+    this.torches.dispose();
     // Layers receive shared materials, so this releases only their geometry.
     for (const layer of this.layers) layer.dispose();
     this.group.removeFromParent();
@@ -270,6 +295,7 @@ export class LevelView {
           this.removable.set(key, mesh);
         } else if (type === BlockType.BOUNCE_PAD) {
           place(new THREE.Mesh(assets.pad.geometry, assets.pad.material), x, y + 0.125);
+          place(assets.padEffect.create(),x,y);
         } else if (type === BlockType.PORTAL_START || type === BlockType.PORTAL_EXIT) {
           const material =
             type === BlockType.PORTAL_EXIT ? assets.exitMaterial : assets.startMaterial;

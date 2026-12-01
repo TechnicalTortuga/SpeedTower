@@ -16,6 +16,7 @@ const SYMBOL_MAP: Record<BlockType, string> = {
   [BlockType.CHEST]: '▣',
   [BlockType.PORTAL_START]: 'S',
   [BlockType.PORTAL_EXIT]: 'E',
+  [BlockType.TORCH]: 'T',
 };
 
 /** Higher-priority blocks survive horizontal compression. */
@@ -33,6 +34,7 @@ const DISPLAY_PRIORITY: Record<BlockType, number> = {
   [BlockType.CHEST]: 5,
   [BlockType.PORTAL_START]: 6,
   [BlockType.PORTAL_EXIT]: 6,
+  [BlockType.TORCH]: 1,
   [BlockType.HAZARD_SPIKE]: 7,
 };
 

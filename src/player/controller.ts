@@ -47,6 +47,9 @@ export interface PlayerState {
   climbing: boolean;
   /** Side of the wall most recently within reach while airborne. */
   wallSide: Direction;
+  /** Rendering flags only; neither changes the collision shape. */
+  wallSliding: boolean;
+  slidePose: boolean;
   coyoteTime: number;
   wallTime: number;
   jumpBuffer: number;
@@ -79,6 +82,8 @@ export function createPlayer(x: number, y: number): PlayerState {
     grounded: true,
     climbing: false,
     wallSide: 0,
+    wallSliding: false,
+    slidePose: false,
     coyoteTime: 0,
     wallTime: 0,
     jumpBuffer: 0,
@@ -104,6 +109,7 @@ export function launch(player: PlayerState, speed: number): void {
   player.coyoteTime = 0;
   player.jumping = false;
   player.diveLocked = true;
+  player.wallSliding=false;player.slidePose=false;
 }
 
 function approach(value: number, target: number, step: number): number {
@@ -329,12 +335,15 @@ export function stepPlayer(
     player.vy = 0;
   }
 
+  player.wallSliding=false;
   if (player.climbing) {
     moveClimbing(player, world, seconds);
   } else {
     const sliding = wall !== 0 && input.move === wall && player.vy < 0;
     moveFalling(player, world, seconds, sliding, input.climb < 0);
+    player.wallSliding=sliding&&!player.grounded&&player.vy<0;
   }
+  player.slidePose=player.grounded&&!player.climbing&&input.climb<0&&Math.abs(player.vx)>.2;
   if (player.vy <= 0) player.jumping = false;
   player.groundTime = player.grounded && wasGrounded ? player.groundTime + seconds : 0;
 
