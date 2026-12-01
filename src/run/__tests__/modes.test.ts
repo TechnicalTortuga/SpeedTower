@@ -51,9 +51,9 @@ describe('visual transitions', () => {
     expect(spriteFrame({...p,grounded:true,vx:2})).toBe('run');
     expect(spriteFrame({...p,grounded:false,vy:2})).toBe('rise');
     expect(spriteFrame({...p,grounded:false,vy:-2})).toBe('fall');
-    expect(spriteFrame({...p,grounded:false,vy:-2,wallSide:1})).toBe('wall');
+    expect(spriteFrame({...p,grounded:false,vy:-2,wallSide:1,wallSliding:true})).toBe('wall');
     expect(spriteFrame({...p,climbing:true})).toBe('climb');
-    expect(spriteFrame(p)).toBe('idle');
+    expect(spriteFrame({})).toBe('idle');
   });
   it('uses small, repeatable nearest-filter placeholder materials',()=>{
     const tile=pixelTile('stone');

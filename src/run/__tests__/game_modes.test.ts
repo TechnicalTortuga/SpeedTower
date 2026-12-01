@@ -31,7 +31,7 @@ vi.mock('../../rendering/level_view', async importOriginal => {
   const three = await import('three');
   return { ...original, LevelView: class {
     group = new three.Group(); ready = true;
-    finish() {} buildStep() {} sync() {} dispose() { this.group.removeFromParent(); }
+    finish() {} buildStep() {} sync() {} updateTorchLights() {} dispose() { this.group.removeFromParent(); }
   }};
 });
 
