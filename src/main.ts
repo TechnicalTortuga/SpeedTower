@@ -91,6 +91,11 @@ landscape = new Landscape(view.scene,core.radius);
 title = new TitleScene(core.radius,core.height);
 view.setPresentation(title);
 const audio = new GameAudio(browserStorage());
+// The title theme may need a trusted gesture before the browser permits playback.
+const unlockAudio = (): void => audio.unlock();
+window.addEventListener('pointerdown', unlockAudio, { capture: true });
+window.addEventListener('keydown', unlockAudio, { capture: true });
+audio.music('menu');
 const storage = new RunStorage(browserStorage());
 const ghosts = new GhostStorage(browserStorage());
 function closeRun(): void {
@@ -101,10 +106,12 @@ function closeRun(): void {
 }
 function start(spec: RunSpec): void {
   closeRun(); menu.hide();
+  audio.music('tower');
+  audio.stopFanfare();
   view.setPresentation(null);
   game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
-    onExit: () => { closeRun(); menu.home(); },
-    onComplete: (milliseconds, seed) => { closeRun(); menu.results(spec, milliseconds, seed); }
+    onExit: () => { audio.music('menu'); audio.stopFanfare(); closeRun(); menu.home(); },
+    onComplete: (milliseconds, seed) => { audio.music('menu'); closeRun(); menu.results(spec, milliseconds, seed); }
   });
   debugHud = new DebugHud(document.body);
   game.startRun(spec.seed);
@@ -129,6 +136,8 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     window.removeEventListener('blur', suspend);
     document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('pointerdown', unlockAudio, true);
+    window.removeEventListener('keydown', unlockAudio, true);
     detachInput();
     closeRun();
     menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); title?.dispose();

@@ -43,14 +43,22 @@ function makeStage(): VoxelStage {
   return stage;
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-async function launch(mode:RunMode) {
+async function launch(mode:RunMode, best?: number, hazard = false) {
   const input = new KeyboardInput(new KeyBindings());
   const complete = vi.fn(), exit = vi.fn();
-  const load = vi.fn(async (seed:number) => ({ seed, stage:makeStage(), generationMs:0 }));
+  const load = vi.fn(async (seed:number) => {
+    const stage = makeStage();
+    if (hazard) stage.setVoxel(4,1,1,BlockType.HAZARD_SPIKE);
+    return { seed, stage, generationMs:0 };
+  });
+  const storage = new RunStorage(null);
+  if (best !== undefined) storage.recordTime({ seed:13327, milliseconds:best, paused:false });
+  const audio = new GameAudio(null);
+  const fanfare = vi.spyOn(audio, 'fanfare');
   const loader = {load, dispose: vi.fn()} as unknown as LevelLoader;
   const game = new Game({scene:new THREE.Scene(), assets:{} as LevelAssets, loader, input,
-    bindings:new KeyBindings(), storage:new RunStorage(null), ghosts:new GhostStorage(null),
-    uiRoot:{} as HTMLElement, mode, audio:new GameAudio(null), onComplete:complete, onExit:exit});
+    bindings:new KeyBindings(), storage, ghosts:new GhostStorage(null),
+    uiRoot:{} as HTMLElement, mode, audio, onComplete:complete, onExit:exit});
   game.startRun(13327);
   await flush();
   const camera = new THREE.PerspectiveCamera();
@@ -60,20 +68,38 @@ async function launch(mode:RunMode) {
     input.press('KeyA');
     for(let i=0;i<frames;i++) { time+=.1; game.frame(time,camera); await flush(); }
   };
-  return {game,input,complete,load,walk};
+  return {game,input,complete,load,walk,fanfare};
 }
 beforeEach(() => { vi.stubGlobal('document',{activeElement:null}); vi.stubGlobal('HTMLElement',class {}); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('app-to-run integration',()=>{
   it('resets, completes a finite seed once, and does not request another stage',async()=>{
-    const {game,input,complete,load,walk}=await launch('finite');
+    const {game,input,complete,load,walk,fanfare}=await launch('finite');
     await walk(2);
     input.press('KeyR'); input.release('KeyR');
     await walk(20);
     expect(complete).toHaveBeenCalledTimes(1);
     expect(complete.mock.calls[0]![1]).toBe(13327);
     expect(load).toHaveBeenCalledTimes(1);
+    expect(fanfare.mock.calls).toEqual([['record']]);
+    game.dispose();
+  });
+  it('plays ordinary success when a seed record is not beaten',async()=>{
+    const {game,complete,walk,fanfare}=await launch('finite',0);
+    await walk(20);
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(fanfare.mock.calls).toEqual([['success']]);
+    game.dispose();
+  });
+  it('plays failure on a real spike collision rather than on voluntary reset',async()=>{
+    const {game,input,complete,walk,fanfare}=await launch('finite',undefined,true);
+    input.press('KeyR'); input.release('KeyR');
+    await walk(1);
+    expect(fanfare).not.toHaveBeenCalled();
+    await walk(8);
+    expect(complete).not.toHaveBeenCalled();
+    expect(fanfare).toHaveBeenCalledWith('failure');
     game.dispose();
   });
   it('continues through multiple portals in endless mode without a finite result',async()=>{

@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Soundtrack } from '../soundtrack';
+
+class FakeAudio extends EventTarget {
+  src = '';
+  paused = true;
+  loop = false;
+  preload = '';
+  volume = 1;
+  muted = false;
+  ended = false;
+  error: MediaError | null = null;
+  play = vi.fn(async () => { this.paused = false; });
+  pause = vi.fn(() => { this.paused = true; });
+  removeAttribute = vi.fn(() => { this.src = ''; });
+  load = vi.fn();
+}
+function fixture() {
+  const music = new FakeAudio(), fanfare = new FakeAudio();
+  const elements = [music, fanfare];
+  const audio = new Soundtrack(() => elements.shift()! as unknown as HTMLAudioElement);
+  return { music, fanfare, audio };
+}
+
+describe('music and fanfares', () => {
+  it('loops the right soundtrack without restarting when it is selected again', () => {
+    const { music, audio } = fixture();
+    audio.music('menu');
+    expect(music.src).toContain('audio/music/MainMenu.mp3');
+    expect(music.loop).toBe(true);
+    audio.music('menu');
+    expect(music.play).toHaveBeenCalledTimes(1);
+    audio.music('tower');
+    expect(music.src).toContain('audio/music/TowerTheme.mp3');
+    expect(music.play).toHaveBeenCalledTimes(2);
+    audio.dispose();
+    expect(music.paused).toBe(true);
+    expect(music.src).toBe('');
+  });
+
+  it('plays one-shot outcomes, pauses music and resumes it on completion', () => {
+    const { music, fanfare, audio } = fixture();
+    audio.setVolume(0.8, false);
+    audio.music('tower');
+    for (const [kind, name] of [['record', 'NewRecord'], ['success', 'Success'], ['failure', 'Failure']] as const) {
+      fanfare.ended = false;
+      audio.fanfare(kind);
+      expect(fanfare.src).toContain('audio/fanfare/' + name + '.mp3');
+      expect(fanfare.loop).toBe(false);
+      expect(music.paused).toBe(true);
+      expect(music.volume).toBe(0.8);
+      audio.unlock();
+      expect(music.paused).toBe(true);
+      expect(fanfare.volume).toBe(0.8);
+      fanfare.ended = true;
+      fanfare.dispatchEvent(new Event('ended'));
+      expect(music.paused).toBe(false);
+      expect(music.volume).toBe(0.8);
+    }
+    expect(music.play).toHaveBeenCalledTimes(4);
+  });
+
+  it('retains the fanfare when transitioning to results and stops it on retry', () => {
+    const { music, fanfare, audio } = fixture();
+    audio.music('tower');
+    audio.fanfare('record');
+    audio.music('menu');
+    expect(fanfare.paused).toBe(false);
+    expect(music.paused).toBe(true);
+    audio.stopFanfare();
+    audio.music('tower');
+    expect(fanfare.paused).toBe(true);
+    expect(music.paused).toBe(false);
+    expect(music.volume).toBe(0.45);
+    audio.setVolume(0.25, true);
+    expect(music.muted).toBe(true);
+    expect(fanfare.muted).toBe(true);
+    expect(music.volume).toBe(0.25);
+  });
+
+  it('recovers from blocked autoplay and failed fanfare playback', async () => {
+    const { music, fanfare, audio } = fixture();
+    music.play.mockRejectedValueOnce(new Error('autoplay'));
+    audio.music('menu');
+    await Promise.resolve();
+    expect(music.paused).toBe(true);
+    audio.unlock();
+    expect(music.paused).toBe(false);
+    fanfare.play.mockRejectedValueOnce(new Error('media failed'));
+    audio.fanfare('failure');
+    await Promise.resolve();
+    expect(music.paused).toBe(false);
+    expect(music.volume).toBe(0.45);
+  });
+  it('only plays the latest fanfare and stays paused until it finishes', async () => {
+    const { music, fanfare, audio } = fixture();
+    audio.music('tower');
+    audio.fanfare('success');
+    audio.fanfare('failure');
+    expect(fanfare.src).toContain('Failure.mp3');
+    expect(music.paused).toBe(true);
+    fanfare.ended = true;
+    fanfare.dispatchEvent(new Event('ended'));
+    expect(music.paused).toBe(false);
+    expect(fanfare.paused).toBe(true);
+  });
+});

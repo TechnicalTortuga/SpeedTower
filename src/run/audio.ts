@@ -1,7 +1,10 @@
+import { Soundtrack, type Fanfare, type MusicTrack } from './soundtrack';
+
 export interface AudioOptions { volume: number; muted: boolean }
 const KEY = 'speedtower.audio.v1';
 export class GameAudio {
   private context: AudioContext | null = null;
+  private readonly soundtrack = new Soundtrack();
   options: AudioOptions = { volume: 0.45, muted: false };
   constructor(private readonly storage: Storage | null) {
     try {
@@ -10,12 +13,19 @@ export class GameAudio {
         this.options = { volume: Math.max(0, Math.min(1, saved.volume)), muted: saved.muted === true };
       }
     } catch { /* private browsing and invalid data keep defaults */ }
+    this.soundtrack.setVolume(this.options.volume, this.options.muted);
   }
   set(options: AudioOptions): void {
     this.options = { volume: Math.max(0, Math.min(1, options.volume)), muted: options.muted };
+    this.soundtrack.setVolume(this.options.volume, this.options.muted);
     try { this.storage?.setItem(KEY, JSON.stringify(this.options)); } catch { /* optional persistence */ }
   }
-  cue(kind: 'click' | 'jump' | 'land' | 'boost' | 'complete'): void {
+  music(track: MusicTrack): void { this.soundtrack.music(track); }
+  fanfare(kind: Fanfare): void { this.soundtrack.fanfare(kind); }
+  stopFanfare(): void { this.soundtrack.stopFanfare(); }
+  unlock(): void { this.soundtrack.unlock(); }
+
+  cue(kind: 'click' | 'jump' | 'land' | 'boost'): void {
     if (this.options.muted || this.options.volume === 0 || typeof AudioContext === 'undefined') return;
     try {
       const context = this.context ??= new AudioContext();
@@ -23,8 +33,8 @@ export class GameAudio {
       if (context.state !== 'running') return;
       const tone = context.createOscillator(), gain = context.createGain();
       const now = context.currentTime;
-      const tones = { click: 320, jump: 430, land: 100, boost: 660, complete: 880 };
-      const length = kind === 'complete' ? 0.34 : 0.075;
+      const tones = { click: 320, jump: 430, land: 100, boost: 660 };
+      const length = 0.075;
       tone.type = 'triangle';
       tone.frequency.setValueAtTime(tones[kind], now);
       tone.frequency.exponentialRampToValueAtTime(tones[kind] * 0.65, now + length);
@@ -35,5 +45,5 @@ export class GameAudio {
       tone.onended = () => { tone.disconnect(); gain.disconnect(); };
     } catch { /* audio is optional */ }
   }
-  dispose(): void { if (this.context) void this.context.close().catch(() => {}); }
+  dispose(): void { this.soundtrack.dispose(); if (this.context) void this.context.close().catch(() => {}); }
 }

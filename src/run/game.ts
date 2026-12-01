@@ -148,6 +148,7 @@ export class Game {
   }
 
   startRun(seed: number): void {
+    this.dependencies.audio.stopFanfare();
     const generation = this.discardUpcoming();
     this.menu.hide();
     this.blurMenu();
@@ -306,6 +307,7 @@ export class Game {
         this.hud.toast('Shield broke — briefly invincible');
         break;
       case 'death':
+        this.dependencies.audio.fanfare('failure');
         this.resetLevel('Spiked! Level reset');
         break;
       case 'complete':
@@ -338,12 +340,12 @@ export class Game {
     const notes = `${versus}${award}${stored ? '' : ' (not saved)'}`;
     const summary = `Level ${this.tracker.level}: ${formatTime(result.milliseconds)}${notes}`;
 
+    this.dependencies.audio.fanfare(isBest ? 'record' : 'success');
     if (this.looping) {
       // The same level restarts in place, so there is nothing to load.
       this.resetLevel(summary);
       return;
     }
-    this.dependencies.audio.cue('complete');
     if (runEnds(this.dependencies.mode, this.looping)) {
       this.state = 'complete';
       this.discardUpcoming();
@@ -384,6 +386,7 @@ export class Game {
   }
 
   private restartRun(): void {
+    this.dependencies.audio.stopFanfare();
     const first = this.firstLevel;
     if (!first) {
       this.startRun(this.tracker.startSeed);
