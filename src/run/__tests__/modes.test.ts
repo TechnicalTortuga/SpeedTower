@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_SEEDS, climbAltitude, runEnds } from '../modes';
+import { CAMPAIGN_SEEDS, SYNTHWAVE_SEED, isSynthwaveSeed, climbAltitude, runEnds } from '../modes';
 import { nextSeed } from '../seeds';
 import { RunTracker } from '../run_tracker';
 import { generateStage } from '../../world/generator';
@@ -12,6 +12,11 @@ import { pixelTile } from '../../lighting/pixel_materials';
 import * as THREE from 'three';
 
 describe('run modes', () => {
+  it('uses the visual theme only for the designated seed', () => {
+    expect(isSynthwaveSeed(SYNTHWAVE_SEED)).toBe(true);
+    for (const {seed} of CAMPAIGN_SEEDS) if(seed!==SYNTHWAVE_SEED) expect(isSynthwaveSeed(seed)).toBe(false);
+    expect(isSynthwaveSeed(nextSeed(SYNTHWAVE_SEED))).toBe(false);
+  });
   it('ends a finite climb, allows practice loop and continues endless', () => {
     expect(runEnds('finite', false)).toBe(true);
     expect(runEnds('finite', true)).toBe(false);

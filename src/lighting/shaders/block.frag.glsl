@@ -4,11 +4,21 @@ varying vec3 vWorldPosition;
 uniform sampler2D uStone;
 uniform sampler2D uWood;
 uniform sampler2D uMetal;
+uniform float uSynthwave;
 uniform vec3 uTorchPositions[6];
 uniform float uTorchStrengths[6];
 vec3 tri(sampler2D tex, vec3 p, vec3 n) {
   vec3 w = pow(abs(n), vec3(6.0)); w /= max(.001, w.x+w.y+w.z);
   return texture2D(tex,p.yz).rgb*w.x + texture2D(tex,p.xz).rgb*w.y + texture2D(tex,p.xy).rgb*w.z;
+}
+float cellGrid(vec2 uv,float width) {
+  vec2 d=abs(fract(uv+.5)-.5);
+  vec2 aa=max(fwidth(uv),vec2(.001));
+  vec2 g=1.0-smoothstep(vec2(width),vec2(width)+aa,d);
+  return max(g.x,g.y)*(1.-smoothstep(.25,.9,max(aa.x,aa.y)));
+}
+vec3 toLinear(vec3 c) {
+  return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(vec3(.04045),c));
 }
 void main() {
   vec3 normal = normalize(vNormal);
@@ -34,6 +44,20 @@ void main() {
       * falloff*falloff*facing*uTorchStrengths[i];
   }
   vec3 shaded = mix(vec3(.13), material, .85) * vColor * (vec3(ambient + diffuse * 0.85 + rim)+torchLight);
+  // Preserve the existing colour coding for red hazards, one-way platforms and ladder wood.
+  if(uSynthwave>.5 && max(vColor.r,max(vColor.g,vColor.b))-min(vColor.r,min(vColor.g,vColor.b)) < .16) {
+    vec2 radial=normalize(vWorldPosition.xz);
+    float angle=atan(vWorldPosition.z,vWorldPosition.x)*50.0/6.2831853;
+    float depth=length(vWorldPosition.xz)/200.0;
+    // Match the cylindrical surfaces; radial end faces use depth instead of a constant angle.
+    vec2 cells=abs(normal.y)>.6 ? vec2(angle,depth) :
+      vec2(abs(dot(normal.xz,radial))>.65 ? angle : depth,vWorldPosition.y/200.0);
+    float edge=cellGrid(cells,.028);
+    float glow=cellGrid(cells,.10)*.25;
+    vec3 base=mix(vec3(.075,.16,.25),vec3(.15,.31,.40),max(0.,normal.y));
+    vec3 cyber=mix(base,vec3(.30,.95,1.),clamp(edge*.9+glow,0.,1.));
+    shaded=toLinear(cyber)*(vec3(.88+diffuse*.25)+torchLight*.30);
+  }
   gl_FragColor = vec4(shaded, 1.0);
   #include <colorspace_fragment>
 }

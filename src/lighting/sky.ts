@@ -29,6 +29,7 @@ export class HeightSky {
   private readonly dome = new THREE.Mesh(this.geometry, this.material);
   private altitude = 0;
   constructor(scene: THREE.Scene) { this.dome.frustumCulled = false; this.dome.renderOrder = -1000; scene.add(this.dome); }
+  setVisible(visible: boolean): void { this.dome.visible=visible; }
   update(camera: THREE.PerspectiveCamera, altitude: number): void {
     this.dome.position.copy(camera.position);
     this.dome.scale.setScalar(camera.far * 0.85);

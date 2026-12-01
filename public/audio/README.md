@@ -11,5 +11,5 @@ Five MP3 files supplied by Alexandru for SpeedTower, kept unchanged.
 The run system uses one looping music channel and one one-shot fanfare channel.
 Fanfares pause the soundtrack completely and resume it when they end.
 Only one music/fanfare track is played at a time; a new fanfare replaces the previous one.
-Existing master volume and mute settings apply to both channels and gameplay cues.
+Music, fanfares and gameplay sound effects have separate saved volumes; global mute applies to all three.
 Initial playback follows the browser's user-gesture policy.

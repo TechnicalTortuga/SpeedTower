@@ -40,7 +40,7 @@ describe('music and fanfares', () => {
 
   it('plays one-shot outcomes, pauses music and resumes it on completion', () => {
     const { music, fanfare, audio } = fixture();
-    audio.setVolume(0.8, false);
+    audio.setVolume(0.8, 0.37, false);
     audio.music('tower');
     for (const [kind, name] of [['record', 'NewRecord'], ['success', 'Success'], ['failure', 'Failure']] as const) {
       fanfare.ended = false;
@@ -51,7 +51,7 @@ describe('music and fanfares', () => {
       expect(music.volume).toBe(0.8);
       audio.unlock();
       expect(music.paused).toBe(true);
-      expect(fanfare.volume).toBe(0.8);
+      expect(fanfare.volume).toBe(0.37);
       fanfare.ended = true;
       fanfare.dispatchEvent(new Event('ended'));
       expect(music.paused).toBe(false);
@@ -72,10 +72,11 @@ describe('music and fanfares', () => {
     expect(fanfare.paused).toBe(true);
     expect(music.paused).toBe(false);
     expect(music.volume).toBe(0.45);
-    audio.setVolume(0.25, true);
+    audio.setVolume(0.25, 0.65, true);
     expect(music.muted).toBe(true);
     expect(fanfare.muted).toBe(true);
     expect(music.volume).toBe(0.25);
+    expect(fanfare.volume).toBe(0.65);
   });
 
   it('recovers from blocked autoplay and failed fanfare playback', async () => {
@@ -91,6 +92,20 @@ describe('music and fanfares', () => {
     await Promise.resolve();
     expect(music.paused).toBe(false);
     expect(music.volume).toBe(0.45);
+  });
+  it('does not interrupt music when fanfares are turned off', () => {
+    const { music, fanfare, audio } = fixture();
+    audio.music('tower');
+    audio.setVolume(0.8, 0, false);
+    audio.fanfare('failure');
+    expect(music.paused).toBe(false);
+    expect(fanfare.paused).toBe(true);
+    audio.setVolume(0.8, 0.4, false);
+    audio.fanfare('record');
+    expect(music.paused).toBe(true);
+    audio.setVolume(0.8, 0, false);
+    expect(music.paused).toBe(false);
+    expect(fanfare.paused).toBe(true);
   });
   it('only plays the latest fanfare and stays paused until it finishes', async () => {
     const { music, fanfare, audio } = fixture();

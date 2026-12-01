@@ -1,5 +1,5 @@
 import './style.css';
-import { createBlockMaterial, updateSharedUniforms } from './lighting/shaders';
+import { createBlockMaterial, setSynthwaveBlocks, updateSharedUniforms } from './lighting/shaders';
 import { KeyboardInput } from './player/input';
 import { KeyBindings } from './player/keybindings';
 import { loadLevelAssets, materialSamples } from './rendering/level_view';
@@ -7,7 +7,8 @@ import { createScene } from './rendering/scene';
 import { Game } from './run/game';
 import { GameAudio } from './run/audio';
 import { AppMenu } from './ui/app_menu';
-import type { RunSpec } from './run/modes';
+import { isSynthwaveSeed, type RunSpec } from './run/modes';
+import { SynthwaveEnvironment } from './lighting/synthwave';
 import { HeightSky } from './lighting/sky';
 import { Landscape } from './lighting/landscape';
 import { TitleScene } from './rendering/title_scene';
@@ -46,6 +47,8 @@ let debugHud: DebugHud | null = null;
 let sky: HeightSky | null = null;
 let landscape: Landscape | null = null;
 let title: TitleScene | null = null;
+let synthwave: SynthwaveEnvironment | null = null;
+let synthwaveActive=false;
 const bindings = new KeyBindings(browserStorage());
 const input = new KeyboardInput(bindings);
 const view = createScene(container, {
@@ -54,8 +57,10 @@ const view = createScene(container, {
   onFrame: (elapsed, camera) => {
     if(game){
       game.frame(performance.now()/1000,camera);
-      sky?.update(camera,game.altitude);
-      landscape?.update(game.altitude,game.stageOffset,elapsed);
+      const seed=game.seed;
+      if(seed!==null)applyTheme(isSynthwaveSeed(seed),game.altitude);
+      if(synthwaveActive)synthwave?.update(camera,game.altitude,game.stageOffset);
+      else { sky?.update(camera,game.altitude); landscape?.update(game.altitude,game.stageOffset,elapsed); }
       updateSharedUniforms(elapsed,camera);
     } else if(title){
       title.update(elapsed);
@@ -88,6 +93,15 @@ const view = createScene(container, {
 const detachInput = input.attach(window);
 sky = new HeightSky(view.scene);
 landscape = new Landscape(view.scene,core.radius);
+synthwave = new SynthwaveEnvironment(view.scene);
+function applyTheme(active:boolean, altitude=0):void {
+  if(synthwaveActive===active)return;
+  synthwaveActive=active;
+  sky?.setVisible(!active);
+  if(landscape)landscape.group.visible=!active;
+  synthwave?.setActive(active,altitude);
+  view.setSynthwave(active);setSynthwaveBlocks(active);
+}
 title = new TitleScene(core.radius,core.height);
 view.setPresentation(title);
 const audio = new GameAudio(browserStorage());
@@ -102,6 +116,7 @@ function closeRun(): void {
   game?.dispose(); game = null;clearTorchLights();
   debugHud?.dispose(); debugHud = null;
   input.clear();
+  applyTheme(false);
   if(title)view.setPresentation(title);
 }
 function start(spec: RunSpec): void {
@@ -109,6 +124,7 @@ function start(spec: RunSpec): void {
   audio.music('tower');
   audio.stopFanfare();
   view.setPresentation(null);
+  applyTheme(isSynthwaveSeed(spec.seed));
   game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
     onExit: () => { audio.music('menu'); audio.stopFanfare(); closeRun(); menu.home(); },
     onComplete: (milliseconds, seed) => { audio.music('menu'); closeRun(); menu.results(spec, milliseconds, seed); }
@@ -140,7 +156,7 @@ if (import.meta.hot) {
     window.removeEventListener('keydown', unlockAudio, true);
     detachInput();
     closeRun();
-    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); title?.dispose();
+    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); title?.dispose();
     playerAtlas.dispose();assets.dispose();
     blockMaterial.dispose();
     view.dispose();

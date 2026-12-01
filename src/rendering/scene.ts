@@ -6,12 +6,14 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { PsxPostShader } from '../lighting/post_process';
 import { pixelTile } from '../lighting/pixel_materials';
 import { BLOCK_SIZE } from '../shared/constants';
+import { createSynthwaveCoreMaterial } from '../lighting/synthwave';
 
 export interface SceneHandle {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   start(): void;
+  setSynthwave(active: boolean): void;
   setPresentation(presentation: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null): void;
   dispose(): void;
 }
@@ -65,7 +67,8 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
-  const core = new THREE.Mesh(coreGeometry, coreMaterial);
+  const synthwaveCoreMaterial=createSynthwaveCoreMaterial(coreRadius,coreHeight);
+  const core = new THREE.Mesh<THREE.CylinderGeometry,THREE.Material>(coreGeometry, coreMaterial);
   core.position.y = coreHeight / 2;
   scene.add(core);
 
@@ -106,7 +109,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     window.removeEventListener('resize', resize);
     stone.dispose();
     coreGeometry.dispose();
-    coreMaterial.dispose();
+    coreMaterial.dispose();synthwaveCoreMaterial.dispose();
     postPass.dispose();outputPass.dispose();composer.dispose();
     renderer.dispose();
     renderer.domElement.remove();
@@ -116,5 +119,6 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     presentation=next;
     if(next){next.camera.aspect=camera.aspect;next.camera.updateProjectionMatrix();}
   };
-  return { scene, camera, renderer, start, dispose, setPresentation };
+  const setSynthwave=(active:boolean):void=>{core.material=active?synthwaveCoreMaterial:coreMaterial;};
+  return { scene, camera, renderer, start, dispose, setPresentation,setSynthwave };
 }

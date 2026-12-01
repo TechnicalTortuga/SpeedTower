@@ -18,7 +18,8 @@ export class Soundtrack {
   private track: MusicTrack | null = null;
   private active = false;
   private generation = 0;
-  private volume = 0.45;
+  private musicVolume = 0.45;
+  private fanfareVolume = 0.45;
   private muted = false;
 
   constructor(makeAudio: (() => HTMLAudioElement) | null =
@@ -37,10 +38,12 @@ export class Soundtrack {
     }
   }
 
-  setVolume(volume: number, muted: boolean): void {
-    this.volume = volume;
+  setVolume(music: number, fanfare: number, muted: boolean): void {
+    this.musicVolume = music;
+    this.fanfareVolume = fanfare;
     this.muted = muted;
     this.mix();
+    if (this.active && fanfare === 0) this.stopFanfare();
   }
 
   music(track: MusicTrack): void {
@@ -62,7 +65,7 @@ export class Soundtrack {
   }
 
   fanfare(kind: Fanfare): void {
-    if (!this.sting) return;
+    if (!this.sting || this.fanfareVolume === 0) return;
     const generation = ++this.generation;
     this.sting.pause();
     this.sting.src = import.meta.env.BASE_URL + FANFARE[kind];
@@ -92,11 +95,11 @@ export class Soundtrack {
 
   private mix(): void {
     if (this.background) {
-      this.background.volume = this.volume;
+      this.background.volume = this.musicVolume;
       this.background.muted = this.muted;
     }
     if (this.sting) {
-      this.sting.volume = this.volume;
+      this.sting.volume = this.fanfareVolume;
       this.sting.muted = this.muted;
     }
   }

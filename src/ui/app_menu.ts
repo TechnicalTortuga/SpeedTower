@@ -1,4 +1,4 @@
-import { CAMPAIGN_SEEDS, type RunSpec } from '../run/modes';
+import { CAMPAIGN_SEEDS, isSynthwaveSeed, type RunSpec } from '../run/modes';
 import { parseSeed, randomSeed } from '../run/seeds';
 import type { GameAudio } from '../run/audio';
 import { button, create } from './dom';
@@ -62,7 +62,10 @@ export class AppMenu {
   private seeds():void{
     const panel=this.panel('seeds','SELECT TOWER','',()=>this.play());
     for(const level of CAMPAIGN_SEEDS){
-      this.action(panel,level.name,()=>this.start({mode:'finite',seed:level.seed}),String(level.seed));
+      const neon=isSynthwaveSeed(level.seed);
+      const choice=this.action(panel,level.name,()=>this.start({mode:'finite',seed:level.seed}),
+        neon?'Synthwave / '+level.seed:String(level.seed));
+      if(neon)choice.classList.add('app-synthwave');
     }
     const form=create(panel,'form');form.className='app-seed-form';
     const input=create(form,'input');input.placeholder='Custom seed';input.inputMode='numeric';
@@ -78,18 +81,23 @@ export class AppMenu {
   }
   private options():void{
     const panel=this.panel('options','OPTIONS','Audio',()=>this.home());
-    const row=create(panel,'label','Master volume');row.className='app-audio-row';
-    const slider=create(row,'input');slider.type='range';slider.min='0';slider.max='100';
-    slider.value=String(Math.round(this.audio.options.volume*100));slider.setAttribute('aria-label','Master volume');
-    const readout=create(row,'span',slider.value+'%');
-    slider.addEventListener('input',()=>{
-      readout.textContent=slider.value+'%';this.audio.set({...this.audio.options,volume:Number(slider.value)/100});
-    });
-    slider.addEventListener('change',()=>this.audio.cue('click'));
+    const channels = [['Music','music'], ['Fanfares','fanfare'], ['Sound effects','effects']] as const;
+    for (const [label, channel] of channels) {
+      const row=create(panel,'label',label);row.className='app-audio-row';
+      const slider=create(row,'input');slider.type='range';slider.min='0';slider.max='100';
+      slider.value=String(Math.round(this.audio.options[channel]*100));slider.setAttribute('aria-label',label+' volume');
+      const readout=create(row,'span',slider.value+'%');
+      slider.addEventListener('input',()=>{
+        readout.textContent=slider.value+'%';this.audio.set({...this.audio.options,[channel]:Number(slider.value)/100});
+      });
+      if(channel==='effects')slider.addEventListener('change',()=>this.audio.cue('click'));
+    }
     const mute=create(panel,'label','Mute audio');mute.className='app-audio-row';
     const checkbox=create(mute,'input');checkbox.type='checkbox';checkbox.checked=this.audio.options.muted;
     checkbox.addEventListener('change',()=>this.audio.set({...this.audio.options,muted:checkbox.checked}));
-    this.action(panel,'Test sound',()=>this.audio.cue('boost'));
+    const previews=create(panel,'div');previews.className='app-audio-previews';
+    button(previews,'Test fanfare',()=>this.audio.fanfare('success'));
+    button(previews,'Test effects',()=>this.audio.cue('boost'));
     this.action(panel,'Back',()=>this.home()).classList.add('app-back');
   }
   results(spec:RunSpec,milliseconds:number,actualSeed:number):void{
