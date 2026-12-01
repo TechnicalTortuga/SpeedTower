@@ -1,9 +1,10 @@
 # Music and fanfares
 
-Five MP3 files supplied by Alexandru for SpeedTower, kept unchanged.
+Six MP3 files supplied by Alexandru for SpeedTower, kept unchanged.
 
 - `music/MainMenu.mp3`: loops during the title, options and results screens.
-- `music/TowerTheme.mp3`: loops during gameplay (including successive endless towers).
+- `music/TowerTheme.mp3`: loops during ordinary gameplay (including successive endless towers).
+- `music/NeonHorizon.mp3`: dedicated soundtrack for seed 1984; drives a measured 144 BPM neon-light pulse via its media playback position.
 - `fanfare/NewRecord.mp3`: a newly established or beaten best time for the seed's recorded category.
 - `fanfare/Success.mp3`: completed level without a new best time.
 - `fanfare/Failure.mp3`: actual player death/reset from a hazard, not a voluntary restart.

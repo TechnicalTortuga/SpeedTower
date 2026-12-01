@@ -27,6 +27,7 @@ export class GameAudio {
     this.soundtrack.setVolume(this.options.music, this.options.fanfare, this.options.muted);
     try { this.storage?.setItem(KEY, JSON.stringify(this.options)); } catch { /* optional persistence */ }
   }
+  get neonPulse():number { return this.soundtrack.neonPulse; }
   music(track: MusicTrack): void { this.soundtrack.music(track); }
   fanfare(kind: Fanfare): void { this.soundtrack.fanfare(kind); }
   stopFanfare(): void { this.soundtrack.stopFanfare(); }

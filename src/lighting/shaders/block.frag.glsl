@@ -5,6 +5,7 @@ uniform sampler2D uStone;
 uniform sampler2D uWood;
 uniform sampler2D uMetal;
 uniform float uSynthwave;
+uniform float uBeat;
 uniform vec3 uTorchPositions[6];
 uniform float uTorchStrengths[6];
 vec3 tri(sampler2D tex, vec3 p, vec3 n) {
@@ -53,9 +54,10 @@ void main() {
     vec2 cells=abs(normal.y)>.6 ? vec2(angle,depth) :
       vec2(abs(dot(normal.xz,radial))>.65 ? angle : depth,vWorldPosition.y/200.0);
     float edge=cellGrid(cells,.028);
-    float glow=cellGrid(cells,.10)*.25;
+    float glow=cellGrid(cells,.10+uBeat*.012)*(.25+uBeat*.06);
     vec3 base=mix(vec3(.075,.16,.25),vec3(.15,.31,.40),max(0.,normal.y));
-    vec3 cyber=mix(base,vec3(.30,.95,1.),clamp(edge*.9+glow,0.,1.));
+    vec3 neon=mix(vec3(.30,.95,1.),vec3(.43,1.,1.),uBeat*.8);
+    vec3 cyber=mix(base,neon,clamp(edge*(.9+uBeat*.08)+glow,0.,1.));
     shaded=toLinear(cyber)*(vec3(.88+diffuse*.25)+torchLight*.30);
   }
   gl_FragColor = vec4(shaded, 1.0);

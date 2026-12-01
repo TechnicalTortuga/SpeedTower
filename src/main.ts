@@ -9,6 +9,7 @@ import { GameAudio } from './run/audio';
 import { AppMenu } from './ui/app_menu';
 import { isSynthwaveSeed, type RunSpec } from './run/modes';
 import { SynthwaveEnvironment } from './lighting/synthwave';
+import { setSynthwavePulse } from './lighting/neon_pulse';
 import { HeightSky } from './lighting/sky';
 import { Landscape } from './lighting/landscape';
 import { TitleScene } from './rendering/title_scene';
@@ -58,8 +59,15 @@ const view = createScene(container, {
     if(game){
       game.frame(performance.now()/1000,camera);
       const seed=game.seed;
-      if(seed!==null)applyTheme(isSynthwaveSeed(seed),game.altitude);
-      if(synthwaveActive)synthwave?.update(camera,game.altitude,game.stageOffset);
+      if(seed!==null){
+        const themed=isSynthwaveSeed(seed);
+        if(themed!==synthwaveActive)audio.music(themed?'neon':'tower');
+        applyTheme(themed,game.altitude);
+      }
+      if(synthwaveActive){
+        setSynthwavePulse(audio.neonPulse);
+        synthwave?.update(camera,game.altitude,game.stageOffset);
+      }
       else { sky?.update(camera,game.altitude); landscape?.update(game.altitude,game.stageOffset,elapsed); }
       updateSharedUniforms(elapsed,camera);
     } else if(title){
@@ -97,6 +105,7 @@ synthwave = new SynthwaveEnvironment(view.scene);
 function applyTheme(active:boolean, altitude=0):void {
   if(synthwaveActive===active)return;
   synthwaveActive=active;
+  setSynthwavePulse(0);
   sky?.setVisible(!active);
   if(landscape)landscape.group.visible=!active;
   synthwave?.setActive(active,altitude);
@@ -121,7 +130,7 @@ function closeRun(): void {
 }
 function start(spec: RunSpec): void {
   closeRun(); menu.hide();
-  audio.music('tower');
+  audio.music(isSynthwaveSeed(spec.seed)?'neon':'tower');
   audio.stopFanfare();
   view.setPresentation(null);
   applyTheme(isSynthwaveSeed(spec.seed));

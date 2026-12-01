@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK_SIZE } from '../shared/constants';
+import { SYNTHWAVE_BEAT } from './neon_pulse';
 
 /** All coordinates are world units; the theme never touches generated voxels or collision. */
 export const SYNTHWAVE_MATRIX_HEIGHTS = [77, 101, 132] as const;
@@ -27,18 +28,19 @@ const colorFunctions = /* glsl */ `
 /** Cylindrical cell map; an integral column count makes the join seamless. */
 export function createSynthwaveCoreMaterial(radius: number, height: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms:{ uCells:{value:new THREE.Vector2(Math.max(1,Math.round(2*Math.PI*radius/BLOCK_SIZE)), Math.max(1,Math.round(height/BLOCK_SIZE)))} },
+    uniforms:{ uBeat:SYNTHWAVE_BEAT, uCells:{value:new THREE.Vector2(Math.max(1,Math.round(2*Math.PI*radius/BLOCK_SIZE)), Math.max(1,Math.round(height/BLOCK_SIZE)))} },
     depthWrite:true, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1,
     vertexShader: `varying vec2 vTile; uniform vec2 uCells;
       void main(){vTile=uv*uCells; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader: /* glsl */ `varying vec2 vTile; ${colorFunctions}
+    fragmentShader: /* glsl */ `varying vec2 vTile; uniform float uBeat; ${colorFunctions}
       void main(){
         float tile=hash(floor(vTile));
         float border=grid(vTile,.019);
-        float glow=grid(vTile,.075)*.21;
+        float glow=grid(vTile,.075+uBeat*.016)*(.21+uBeat*.075);
         float major=grid(vTile/5.0,.009)*.30;
         vec3 base=mix(vec3(.035,.065,.135),vec3(.06,.14,.21),tile*.68);
-        vec3 col=mix(base,vec3(.10,.76,.86),clamp(border*.75+glow+major,0.,1.));
+        vec3 cyan=mix(vec3(.10,.76,.86),vec3(.19,.88,.97),uBeat*.8);
+        vec3 col=mix(base,cyan,clamp(border*(.75+uBeat*.09)+glow+major,0.,1.));
         gl_FragColor=vec4(linearize(col),1.0);
         #include <colorspace_fragment>
       }`,
@@ -87,19 +89,21 @@ function skyMaterial(): THREE.ShaderMaterial {
 
 function groundMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    uniforms:{uNight:{value:0}}, depthWrite:true,
+    uniforms:{uNight:{value:0},uBeat:SYNTHWAVE_BEAT}, depthWrite:true,
     vertexShader:`varying vec3 vWorld;
       void main(){vec4 world=modelMatrix*vec4(position,1.0);vWorld=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`,
-    fragmentShader: /* glsl */ `varying vec3 vWorld; uniform float uNight; ${colorFunctions}
+    fragmentShader: /* glsl */ `varying vec3 vWorld; uniform float uNight; uniform float uBeat; ${colorFunctions}
       void main(){
         vec2 cells=vWorld.xz/650.0;
         float thin=grid(cells,.022);
         float major=grid(cells/5.,.014);
-        float glow=grid(cells,.065)*.19;
+        float glow=grid(cells,.065+uBeat*.012)*(.19+uBeat*.055);
         float distanceToEye=length(vWorld-cameraPosition);
         float haze=smoothstep(7500.,40000.,distanceToEye);
         vec3 base=mix(vec3(.055,.022,.12),vec3(.022,.019,.075),uNight);
-        vec3 lines=mix(vec3(.99,.13,.64),vec3(.22,.19,.54),uNight);
+        vec3 lineDay=mix(vec3(.99,.13,.64),vec3(1.,.23,.79),uBeat*.8);
+        vec3 lineNight=mix(vec3(.22,.19,.54),vec3(.28,.27,.69),uBeat*.8);
+        vec3 lines=mix(lineDay,lineNight,uNight);
         vec3 col=mix(base,lines,clamp(thin*.79+major*.38+glow,0.,1.)*(1.-haze*.7));
         float rayY=normalize(vWorld-cameraPosition).y;
         // Match the dome at the distant edge instead of revealing the finite ground plane.
@@ -179,7 +183,7 @@ export class SynthwaveEnvironment {
     this.groundShader.uniforms.uNight!.value=night;
     this.matrix.position.y=-Math.max(0,stageOffset)*BLOCK_SIZE;
     this.matrix.visible=matrix>.012;
-    this.matrixMaterial.opacity=matrix*.58;
+    this.matrixMaterial.opacity=matrix*(.58+SYNTHWAVE_BEAT.value*.08);
   }
   dispose():void {
     this.group.removeFromParent();this.group.clear();

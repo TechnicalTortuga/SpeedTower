@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createSynthwaveCoreMaterial, SynthwaveEnvironment, synthwaveProgress } from '../../synthwave';
 import { createBlockMaterial, setSynthwaveBlocks } from '../index';
+import { SYNTHWAVE_BEAT, setSynthwavePulse } from '../../neon_pulse';
 describe('synthwave environment', () => {
   it('reveals night and overhead matrix gradually at climb height', () => {
     expect(synthwaveProgress(0)).toEqual({ night:0, matrix:0 });
@@ -22,6 +23,17 @@ describe('synthwave environment', () => {
     setSynthwaveBlocks(false);
     expect(blocks.uniforms.uSynthwave!.value).toBe(0);
     material.dispose();blocks.dispose();
+  });
+  it('shares a bounded beat uniform between the core and structural materials', () => {
+    const core=createSynthwaveCoreMaterial(1495,14400);
+    const blocks=createBlockMaterial();
+    expect(core.uniforms.uBeat).toBe(SYNTHWAVE_BEAT);
+    expect(blocks.uniforms.uBeat).toBe(SYNTHWAVE_BEAT);
+    setSynthwavePulse(.76);
+    expect(core.uniforms.uBeat!.value).toBe(.76);
+    setSynthwavePulse(10);expect(blocks.uniforms.uBeat!.value).toBe(1);
+    setSynthwavePulse(NaN);expect(SYNTHWAVE_BEAT.value).toBe(0);
+    core.dispose();blocks.dispose();
   });
   it('can activate, reset, and dispose of decorative scenery independently', () => {
     const scene=new THREE.Scene();

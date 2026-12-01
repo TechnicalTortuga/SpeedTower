@@ -1,10 +1,13 @@
+import { neonBeatPulse } from './neon_beat';
+
 /** Independent music and outcome channels; no rendering or simulation dependencies. */
-export type MusicTrack = 'menu' | 'tower';
+export type MusicTrack = 'menu' | 'tower' | 'neon';
 export type Fanfare = 'record' | 'success' | 'failure';
 
 const MUSIC: Record<MusicTrack, string> = {
   menu: 'audio/music/MainMenu.mp3',
   tower: 'audio/music/TowerTheme.mp3',
+  neon: 'audio/music/NeonHorizon.mp3',
 };
 const FANFARE: Record<Fanfare, string> = {
   record: 'audio/fanfare/NewRecord.mp3',
@@ -55,6 +58,14 @@ export class Soundtrack {
       this.mix();
     }
     this.unlock();
+  }
+
+  /** The shader uses the actual audible soundtrack position, including loop/retry/resume. */
+  get neonPulse():number {
+    const media=this.background;
+    if(this.track!=='neon' || this.active || this.muted || this.musicVolume===0 ||
+       !media || media.paused || media.seeking || media.readyState<2)return 0;
+    return neonBeatPulse(media.currentTime);
   }
 
   /** Never start the soundtrack while a fanfare owns playback. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pixelTile } from '../pixel_materials';
+import { SYNTHWAVE_BEAT } from '../neon_pulse';
 import blockFragmentSource from './block.frag.glsl?raw';
 import blockVertexSource from './block.vert.glsl?raw';
 import commonSource from './common.glsl?raw';
@@ -41,7 +42,7 @@ export function createShaderMaterial(options: ShaderMaterialOptions): THREE.Shad
 export function createBlockMaterial(): THREE.ShaderMaterial {
   const stone = pixelTile('stone'), wood = pixelTile('wood'), metal = pixelTile('metal');
   const material = createShaderMaterial({ vertexShader: blockVertexSource, fragmentShader: blockFragmentSource,
-    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal }, uSynthwave:SYNTHWAVE, ...SHARED_TORCHES }
+    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal }, uSynthwave:SYNTHWAVE, uBeat:SYNTHWAVE_BEAT, ...SHARED_TORCHES }
   });
   material.addEventListener('dispose', () => { stone.dispose(); wood.dispose(); metal.dispose(); });
   return material;

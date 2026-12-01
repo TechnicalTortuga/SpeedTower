@@ -4,6 +4,9 @@ import { Soundtrack } from '../soundtrack';
 class FakeAudio extends EventTarget {
   src = '';
   paused = true;
+  currentTime = 0;
+  readyState = 4;
+  seeking = false;
   loop = false;
   preload = '';
   volume = 1;
@@ -92,6 +95,31 @@ describe('music and fanfares', () => {
     await Promise.resolve();
     expect(music.paused).toBe(false);
     expect(music.volume).toBe(0.45);
+  });
+  it('selects the Neon Horizon track and gates its pulse on actual media playback', () => {
+    const { music, fanfare, audio } = fixture();
+    audio.music('neon');
+    expect(music.src).toContain('audio/music/NeonHorizon.mp3');
+    expect(music.loop).toBe(true);
+    music.currentTime=13.3733333333;
+    expect(audio.neonPulse).toBeGreaterThan(.85);
+    audio.fanfare('failure');
+    expect(music.paused).toBe(true);
+    expect(audio.neonPulse).toBe(0);
+    fanfare.ended=true;
+    fanfare.dispatchEvent(new Event('ended'));
+    expect(music.paused).toBe(false);
+    expect(audio.neonPulse).toBeGreaterThan(.85);
+    music.seeking=true;
+    expect(audio.neonPulse).toBe(0);
+    music.seeking=false;
+    audio.setVolume(0,.5,false);
+    expect(audio.neonPulse).toBe(0);
+    audio.setVolume(.45,.5,true);
+    expect(audio.neonPulse).toBe(0);
+    audio.setVolume(.45,.5,false);
+    audio.music('tower');
+    expect(audio.neonPulse).toBe(0);
   });
   it('does not interrupt music when fanfares are turned off', () => {
     const { music, fanfare, audio } = fixture();
