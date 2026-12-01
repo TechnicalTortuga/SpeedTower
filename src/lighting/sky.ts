@@ -20,7 +20,10 @@ export class HeightSky {
       float star=step(.9975,fract(sin(dot(floor(uv),vec2(27.12,91.7)))*43758.5453));
       col+=star*night*smoothstep(.0,.4,d.y)*.45;
       float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);
-      gl_FragColor=vec4(floor(col*48.0+grain)/48.0,1.0);
+      vec3 palette=clamp(floor(col*48.0+grain)/48.0,0.0,1.0);
+      vec3 linearColor=mix(palette/12.92,pow((palette+0.055)/1.055,vec3(2.4)),step(vec3(.04045),palette));
+      gl_FragColor=vec4(linearColor,1.0);
+      #include <colorspace_fragment>
     }`,
   });
   private readonly dome = new THREE.Mesh(this.geometry, this.material);

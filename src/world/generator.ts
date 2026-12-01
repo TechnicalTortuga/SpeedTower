@@ -1,3 +1,4 @@
+import { placeTorches } from './torches';
 import { BlockType, WORLD_CONSTANTS } from './block_types';
 import { VoxelStage } from './stage';
 import { PRNG } from './prng';
@@ -766,7 +767,10 @@ export function generateStage(
       height,
       depth
     );
-    if (stage && movesToExit(stage) !== null) return stage;
+    if (stage && movesToExit(stage) !== null) {
+      placeTorches(stage, seed);
+      return stage;
+    }
   }
 
   throw new StageGenerationError(

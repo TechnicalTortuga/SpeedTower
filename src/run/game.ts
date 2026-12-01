@@ -57,6 +57,7 @@ interface Attempt {
 export interface GameDependencies {
   scene: THREE.Scene;
   assets: LevelAssets;
+  playerAtlas?:THREE.Texture;
   loader: LevelLoader;
   input: KeyboardInput;
   bindings: KeyBindings;
@@ -73,8 +74,9 @@ export interface GameDependencies {
 export class Game {
   private readonly tracker = new RunTracker();
   private readonly camera = new FollowCamera();
-  private readonly playerView = new PlayerView();
-  private readonly ghostView = new PlayerView(true);
+  private readonly playerView:PlayerView;
+  private readonly ghostView:PlayerView;
+  private presentationTime=0;
   private readonly hud: Hud;
   private readonly particles: MotionParticles;
   get altitude(): number { return climbAltitude(this.tracker.level, this.active?.session.player.y ?? 0, this.active?.level.stage.height ?? 72); }
@@ -101,6 +103,8 @@ export class Game {
   simulationMs = 0;
 
   constructor(private readonly dependencies: GameDependencies) {
+    this.playerView=new PlayerView(false,dependencies.playerAtlas);
+    this.ghostView=new PlayerView(true,dependencies.playerAtlas);
     this.particles = new MotionParticles(dependencies.scene);
     this.hud = new Hud(dependencies.uiRoot, dependencies.bindings);
     this.heightBar = new HeightBar(dependencies.uiRoot);
@@ -393,6 +397,7 @@ export class Game {
 
   private install(prepared: PreparedLevel): void {
     this.particles.clear();
+    this.playerView.reset();this.ghostView.reset();
     this.active?.view.dispose();
     const session = new LevelSession(prepared.level.seed, prepared.level.stage);
     this.active = { ...prepared, session };
@@ -461,6 +466,7 @@ export class Game {
   private resetLevel(message: string): void {
     if (!this.active) return;
     this.particles.clear();
+    this.playerView.reset();this.ghostView.reset();
     this.active.session.reset();
     this.tracker.resetLevel();
     this.startAttempt();
@@ -528,13 +534,16 @@ export class Game {
           y,
           facing: player.facing,
           grounded: player.grounded, climbing: player.climbing, vx: player.vx, vy: player.vy, wallSide: player.wallSide,
+          wallSliding:player.wallSliding,slidePose:player.slidePose,
           shield: boosts.shield,
           speedBoost: boosts.remaining('speed') > 0,
           jumpBoost: boosts.remaining('jump') > 0,
         },
-        columns
+        columns,this.state==='playing'?elapsed:0
       );
       this.camera.update(camera, x, y, columns, elapsed);
+      this.presentationTime+=Math.max(0,elapsed);
+      view.updateTorchLights(camera.position,this.presentationTime);
       this.drawGhost(y, blend, columns);
     }
 
@@ -578,7 +587,7 @@ export class Game {
     if (pose) {
       this.ghostView.update(
         { ...pose, shield: false, speedBoost: false, jumpBoost: false },
-        columns
+        columns,0
       );
     }
     this.heightBar.update(

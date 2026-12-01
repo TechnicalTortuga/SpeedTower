@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { PsxPostShader } from '../lighting/post_process';
 import { pixelTile } from '../lighting/pixel_materials';
 import { BLOCK_SIZE } from '../shared/constants';
 
@@ -37,6 +42,11 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
+  const composer=new EffectComposer(renderer);
+  const renderPass=new RenderPass(scene,camera);
+  const outputPass=new OutputPass();
+  const postPass=new ShaderPass(PsxPostShader);
+  composer.addPass(renderPass);composer.addPass(outputPass);composer.addPass(postPass);
 
   scene.add(new THREE.HemisphereLight(0xcfe4d6, 0x243036, 1.6));
   const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
@@ -67,6 +77,8 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     camera.updateProjectionMatrix();
     if (presentation) { presentation.camera.aspect = camera.aspect; presentation.camera.updateProjectionMatrix(); }
     renderer.setSize(width, height, false);
+    composer.setSize(width,height);
+    (postPass.uniforms.uResolution!.value as THREE.Vector2).set(width*renderer.getPixelRatio(),height*renderer.getPixelRatio());
   };
 
   resize();
@@ -78,7 +90,9 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     frameId = requestAnimationFrame(animate);
     options.onFrame?.((performance.now() - startedAt) / 1000, camera);
     const renderStartedAt = performance.now();
-    renderer.render(presentation?.scene ?? scene, presentation?.camera ?? camera);
+    renderPass.scene = presentation?.scene ?? scene;
+    renderPass.camera = presentation?.camera ?? camera;
+    composer.render();
     options.onRendered?.(performance.now() - renderStartedAt);
   };
 
@@ -93,6 +107,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     stone.dispose();
     coreGeometry.dispose();
     coreMaterial.dispose();
+    postPass.dispose();outputPass.dispose();composer.dispose();
     renderer.dispose();
     renderer.domElement.remove();
   };

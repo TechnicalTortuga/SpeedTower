@@ -87,6 +87,7 @@ const BLOCK_COLORS: Record<BlockType, number> = {
   [BlockType.CHEST]: 0xff0000,
   [BlockType.PORTAL_START]: 0xff0000,
   [BlockType.PORTAL_EXIT]: 0xff0000,
+  [BlockType.TORCH]: 0xffa35b,
 };
 
 const defaultCustomBuilder = (cell: BlockCell): CubeSpec[] => {

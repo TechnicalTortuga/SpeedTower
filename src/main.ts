@@ -11,6 +11,8 @@ import type { RunSpec } from './run/modes';
 import { HeightSky } from './lighting/sky';
 import { Landscape } from './lighting/landscape';
 import { TitleScene } from './rendering/title_scene';
+import { loadPlayerAtlas } from './rendering/sprite_animation';
+import { clearTorchLights } from './lighting/shaders';
 import { preloadLocalArt } from './lighting/pixel_materials';
 import { GhostStorage } from './run/ghost_storage';
 import { LevelLoader } from './run/level_loader';
@@ -28,7 +30,7 @@ const columns = Math.max(1, Math.round(CIRCUMFERENCE / BLOCK_SIZE));
 const core = getCoreDimensions(new VoxelStage(0, columns, CHUNK_HEIGHT), BLOCK_SIZE);
 await preloadLocalArt();
 const blockMaterial = createBlockMaterial();
-const assets = await loadLevelAssets(blockMaterial);
+const [assets,playerAtlas] = await Promise.all([loadLevelAssets(blockMaterial),loadPlayerAtlas()]);
 
 /** Access to localStorage itself can throw when the browser blocks storage. */
 function browserStorage(): Storage | null {
@@ -92,7 +94,7 @@ const audio = new GameAudio(browserStorage());
 const storage = new RunStorage(browserStorage());
 const ghosts = new GhostStorage(browserStorage());
 function closeRun(): void {
-  game?.dispose(); game = null;
+  game?.dispose(); game = null;clearTorchLights();
   debugHud?.dispose(); debugHud = null;
   input.clear();
   if(title)view.setPresentation(title);
@@ -100,7 +102,7 @@ function closeRun(): void {
 function start(spec: RunSpec): void {
   closeRun(); menu.hide();
   view.setPresentation(null);
-  game = new Game({ scene: view.scene, assets, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
+  game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, audio,
     onExit: () => { closeRun(); menu.home(); },
     onComplete: (milliseconds, seed) => { closeRun(); menu.results(spec, milliseconds, seed); }
   });
@@ -130,7 +132,7 @@ if (import.meta.hot) {
     detachInput();
     closeRun();
     menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); title?.dispose();
-    assets.dispose();
+    playerAtlas.dispose();assets.dispose();
     blockMaterial.dispose();
     view.dispose();
   });

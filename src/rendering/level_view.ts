@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pixelTile } from '../lighting/pixel_materials';
 import { JumpPadEffect } from '../lighting/effects';
+import { TorchAssets, TorchField } from '../lighting/torch_lights';
 import { loadLadderGeometries, createLadderBuilder } from '../meshing/ladder';
 import { Layer, type BlockGrid, type CustomBlockBuilder } from '../meshing/layer';
 import { createCellModelBuilder } from '../meshing/model';
@@ -41,6 +42,7 @@ export interface LevelAssets {
   chest: { geometry: THREE.BufferGeometry; material: THREE.Material };
   pad: { geometry: THREE.BufferGeometry; material: THREE.Material };
   padEffect: JumpPadEffect;
+  torchAssets:TorchAssets;
   portalGeometry: THREE.BufferGeometry;
   startMaterial: THREE.Material;
   exitMaterial: THREE.Material;
@@ -83,6 +85,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     material: glow(0x2ee66b, boost),
   };
   const padEffect=new JumpPadEffect();
+  const torchAssets=new TorchAssets();
   const portalGeometry = new THREE.TorusGeometry(0.75 * BLOCK_SIZE, 0.14 * BLOCK_SIZE, 12, 32);
   const startMaterial = glow(0x4f6bff);
   const exitMaterial = glow(0x21f3ff);
@@ -94,11 +97,12 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     chest,
     pad,
     padEffect,
+    torchAssets,
     portalGeometry,
     startMaterial,
     exitMaterial,
     dispose() {
-      padEffect.dispose();
+      padEffect.dispose();torchAssets.dispose();
       for (const resource of [
         metal, boost, crumbling,
         crumbleMaterial,
@@ -161,6 +165,7 @@ function bufferBytes(geometry: THREE.BufferGeometry): number {
 export class LevelView {
   readonly group = new THREE.Group();
   private readonly layers: Layer[] = [];
+  private readonly torches=new TorchField(this.group);
   private readonly removable = new Map<number, THREE.Object3D>();
   private readonly steps: (() => void)[] = [];
   private nextStep = 0;
@@ -190,7 +195,13 @@ export class LevelView {
         this.addLayer(terrain, from, to - from, assets.blockMaterial, assets.builders)
       );
     }
-    this.steps.push(() => this.addObjects(source, assets));
+    this.steps.push(() => {this.addObjects(source, assets);for(const e of stage.entities){
+      if(e.type!==BlockType.TORCH)continue;
+      const torch=assets.torchAssets.create();
+      towerPosition(e.x+.5,e.y+.35,stage.width,-.30,torch.group.position);
+      torch.group.rotation.y=towerFacing(e.x+.5,stage.width);
+      this.group.add(torch.group);this.torches.add(torch);
+    }});
   }
 
   get ready(): boolean {
@@ -231,7 +242,10 @@ export class LevelView {
     for (const [key, object] of this.removable) object.visible = !isRemoved(key);
   }
 
+  updateTorchLights(camera:THREE.Vector3,elapsed:number):void{this.torches.update(camera,elapsed);}
+
   dispose(): void {
+    this.torches.dispose();
     // Layers receive shared materials, so this releases only their geometry.
     for (const layer of this.layers) layer.dispose();
     this.group.removeFromParent();

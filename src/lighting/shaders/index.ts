@@ -4,6 +4,10 @@ import blockFragmentSource from './block.frag.glsl?raw';
 import blockVertexSource from './block.vert.glsl?raw';
 import commonSource from './common.glsl?raw';
 
+export const TORCH_LIMIT=6;
+export const SHARED_TORCHES={uTorchPositions:{value:Array.from({length:TORCH_LIMIT},()=>new THREE.Vector3())},uTorchStrengths:{value:new Float32Array(TORCH_LIMIT)}};
+export function clearTorchLights():void{SHARED_TORCHES.uTorchStrengths.value.fill(0);}
+
 /** Uniform objects are shared by reference so every material sees the same values. */
 export const SHARED_UNIFORMS = {
   uTime: { value: 0 },
@@ -35,7 +39,7 @@ export function createShaderMaterial(options: ShaderMaterialOptions): THREE.Shad
 export function createBlockMaterial(): THREE.ShaderMaterial {
   const stone = pixelTile('stone'), wood = pixelTile('wood'), metal = pixelTile('metal');
   const material = createShaderMaterial({ vertexShader: blockVertexSource, fragmentShader: blockFragmentSource,
-    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal } }
+    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal }, ...SHARED_TORCHES }
   });
   material.addEventListener('dispose', () => { stone.dispose(); wood.dispose(); metal.dispose(); });
   return material;
