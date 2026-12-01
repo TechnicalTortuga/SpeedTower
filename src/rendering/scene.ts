@@ -44,6 +44,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   container.appendChild(renderer.domElement);
   const composer=new EffectComposer(renderer);
   const renderPass=new RenderPass(scene,camera);
@@ -71,6 +72,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
   const synthwaveCoreMaterial=createSynthwaveCoreMaterial(coreRadius,coreHeight);
   const core = new THREE.Mesh<THREE.CylinderGeometry,THREE.Material>(coreGeometry, coreMaterial);
   core.position.y = coreHeight / 2;
+  core.castShadow=true;core.receiveShadow=true;
   scene.add(core);
   const extraCores=new Map<number,THREE.Mesh<THREE.CylinderGeometry,THREE.Material>>();
 
@@ -131,7 +133,7 @@ export function createScene(container: HTMLElement, options: SceneOptions): Scen
     for(const [index,mesh] of extraCores)if(!wanted.has(index)){mesh.removeFromParent();extraCores.delete(index);}
     for(const index of wanted)if(index!==0&&!extraCores.has(index)){
       const mesh=new THREE.Mesh(coreGeometry,core.material);mesh.position.y=(index+.5)*coreHeight;
-      scene.add(mesh);extraCores.set(index,mesh);
+      mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);extraCores.set(index,mesh);
     }
   };
   return { scene, camera, renderer, start, dispose, setPresentation,setSynthwave,setCoreSections };

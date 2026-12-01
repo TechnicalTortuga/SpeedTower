@@ -3,6 +3,7 @@ import { Landscape } from '../lighting/landscape';
 import { HeightSky } from '../lighting/sky';
 import { pixelTile } from '../lighting/pixel_materials';
 import { BLOCK_SIZE } from '../shared/constants';
+import { sampleTitleCycle } from '../lighting/day_night';
 
 /** A deliberately composed independent title stage. It never loads or updates a gameplay session. */
 export class TitleScene {
@@ -14,12 +15,22 @@ export class TitleScene {
   private readonly geometry: THREE.BufferGeometry[]=[];
   private readonly stone=pixelTile('stone');
   private readonly materials: THREE.Material[]=[];
+  private readonly hemi=new THREE.HemisphereLight(0x9ac3bb,0x302c23,1.0);
+  private readonly sun=new THREE.DirectionalLight(0xffdfad,2.1);
+  private readonly fog=new THREE.FogExp2(0x9a9d99,.000018);
+  private readonly beaconLight=new THREE.PointLight(0xa0e4ff,0,7000,2);
   constructor(coreRadius: number, coreHeight: number) {
     this.scene.name='Title landscape';
     this.scene.background=new THREE.Color(0x202e31);
-    this.scene.add(new THREE.HemisphereLight(0x9ac3bb,0x302c23,1.35));
-    const light=new THREE.DirectionalLight(0xffdfad,2.1);
-    light.position.set(-11500,14500,18000);this.scene.add(light);
+    this.scene.add(this.hemi,this.sun,this.sun.target,this.beaconLight);
+    this.scene.fog=this.fog;
+    this.sun.castShadow=true;
+    const shadow=this.sun.shadow;
+    shadow.mapSize.set(2048,2048);
+    shadow.camera.left=-24000;shadow.camera.right=24000;shadow.camera.bottom=-24000;shadow.camera.top=24000;
+    shadow.camera.near=100;shadow.camera.far=95000;shadow.camera.updateProjectionMatrix();
+    shadow.normalBias=20;shadow.bias=-.00018;shadow.radius=2;
+    this.sun.target.position.set(0,coreHeight*.34,0);
     this.landscape=new Landscape(this.scene,coreRadius,true);
     this.sky=new HeightSky(this.scene);
     this.stone.repeat.set(15,7);
@@ -70,6 +81,10 @@ export class TitleScene {
       mesh.rotation.y=a;this.tower.add(mesh);
     }
     cylinder(.14*radius,.19*radius,450,top+320,beacon,12);
+    this.beaconLight.position.set(0,top+410,0);
+    this.tower.traverse(o=>{
+      if(o instanceof THREE.Mesh){o.castShadow=o.material!==inset&&o.material!==beacon;o.receiveShadow=true;}
+    });
   }
   update(elapsed:number):void {
     const narrow=this.camera.aspect<1.1;
@@ -77,11 +92,18 @@ export class TitleScene {
     const drift=Math.sin(elapsed*.16)*.035;
     this.camera.position.set((narrow?3500:5300)+Math.sin(drift)*distance,3700,distance);
     this.camera.lookAt(narrow?-1400:-4700,6800,0);
-    this.landscape.update(20,0,elapsed,true);
-    this.sky.update(this.camera,8);
+    const cycle=sampleTitleCycle(elapsed);
+    this.sun.color.copy(cycle.key);this.sun.intensity=cycle.strength;
+    this.sun.position.copy(this.sun.target.position).addScaledVector(cycle.direction,43000);
+    this.hemi.color.copy(cycle.ambient);this.hemi.intensity=THREE.MathUtils.lerp(1.07,.29,cycle.night);
+    this.hemi.groundColor.copy(cycle.ground).multiplyScalar(.34);
+    this.fog.color.copy(cycle.haze);this.fog.density=THREE.MathUtils.lerp(.000014,.000025,cycle.night);
+    this.beaconLight.intensity=cycle.night*6100000;
+    this.landscape.update(20,0,elapsed,true,cycle);
+    this.sky.setTitleCycle(cycle);this.sky.update(this.camera,8);
   }
   dispose():void {
-    this.landscape.dispose();this.sky.dispose();this.stone.dispose();
+    this.sun.shadow.dispose();this.landscape.dispose();this.sky.dispose();this.stone.dispose();
     for(const g of this.geometry)g.dispose();
     for(const m of this.materials)m.dispose();
     this.tower.removeFromParent();this.tower.clear();

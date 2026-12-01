@@ -270,6 +270,7 @@ export class LevelView {
       ...(customBuilders ? { customBuilders } : {}),
     });
     this.layers.push(layer);
+    layer.mesh.castShadow=true;layer.mesh.receiveShadow=true;
     this.group.add(layer.mesh);
     return layer;
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pixelTile } from '../pixel_materials';
 import { SYNTHWAVE_BEAT } from '../neon_pulse';
+import { ATMOSPHERE, atmosphereGLSL } from '../atmosphere';
 import blockFragmentSource from './block.frag.glsl?raw';
 import blockVertexSource from './block.vert.glsl?raw';
 import commonSource from './common.glsl?raw';
@@ -15,7 +16,7 @@ export function clearTorchLights():void{SHARED_TORCHES.uTorchStrengths.value.fil
 export const SHARED_UNIFORMS = {
   uTime: { value: 0 },
   uCameraPosition: { value: new THREE.Vector3() },
-  uLightDirection: { value: new THREE.Vector3(0.55, 1, 0.35).normalize() },
+  uLightDirection: ATMOSPHERE.uLightDirection,
 };
 
 export interface ShaderMaterialOptions {
@@ -41,9 +42,10 @@ export function createShaderMaterial(options: ShaderMaterialOptions): THREE.Shad
 
 export function createBlockMaterial(): THREE.ShaderMaterial {
   const stone = pixelTile('stone'), wood = pixelTile('wood'), metal = pixelTile('metal');
-  const material = createShaderMaterial({ vertexShader: blockVertexSource, fragmentShader: blockFragmentSource,
-    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal }, uSynthwave:SYNTHWAVE, uBeat:SYNTHWAVE_BEAT, ...SHARED_TORCHES }
+  const material = createShaderMaterial({ vertexShader: blockVertexSource, fragmentShader: atmosphereGLSL+'\n'+blockFragmentSource,
+    uniforms: { uStone: { value: stone }, uWood: { value: wood }, uMetal: { value: metal }, uSynthwave:SYNTHWAVE, uBeat:SYNTHWAVE_BEAT, ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...ATMOSPHERE, ...SHARED_TORCHES }
   });
+  material.lights=true;
   material.addEventListener('dispose', () => { stone.dispose(); wood.dispose(); metal.dispose(); });
   return material;
 }

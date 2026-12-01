@@ -10,6 +10,7 @@ import { AppMenu } from './ui/app_menu';
 import { isSynthwaveSeed, type EndlessTheme, type RunMode, type RunSpec } from './run/modes';
 import { SynthwaveEnvironment } from './lighting/synthwave';
 import { LavaEnvironment } from './lighting/lava';
+import { AtmosphereRig } from './lighting/atmosphere';
 import { setSynthwavePulse } from './lighting/neon_pulse';
 import { HeightSky } from './lighting/sky';
 import { Landscape } from './lighting/landscape';
@@ -68,6 +69,7 @@ const view = createScene(container, {
         applyTheme(theme,game.altitude,seed);
       }
       view.setCoreSections(game.sectionIndices);
+      atmosphere.update(camera,game.lavaLevel*BLOCK_SIZE,elapsed);
       if(currentTheme==='synthwave'){
         setSynthwavePulse(audio.neonPulse);synthwave?.update(camera,game.altitude,0,currentMode==='endless');
       }else if(currentTheme==='lava'){
@@ -102,6 +104,7 @@ const view = createScene(container, {
   },
 });
 
+const atmosphere=new AtmosphereRig(view.scene,core.radius);
 const detachInput = input.attach(window);
 sky = new HeightSky(view.scene);
 landscape = new Landscape(view.scene,core.radius);
@@ -109,7 +112,7 @@ synthwave = new SynthwaveEnvironment(view.scene);
 lava=new LavaEnvironment(view.scene,core.height);
 function applyTheme(theme:EndlessTheme,altitude=0,seed=0):void{
   if(theme===currentTheme){if(theme==='lava')lava?.setActive(true,seed);return;}
-  currentTheme=theme;const active=theme==='synthwave';
+  currentTheme=theme;atmosphere.setTheme(theme);const active=theme==='synthwave';
   setSynthwavePulse(0);
   sky?.setVisible(theme==='classic');
   if(landscape)landscape.group.visible=theme==='classic';
@@ -178,6 +181,6 @@ if (import.meta.hot) {
     menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); lava?.dispose(); title?.dispose();
     playerAtlas.dispose();assets.dispose();
     blockMaterial.dispose();
-    view.dispose();
+    atmosphere.dispose();view.dispose();
   });
 }

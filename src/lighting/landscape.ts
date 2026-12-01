@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BLOCK_SIZE } from '../shared/constants';
+import type { TitleCycleSample } from './day_night';
 
 const TAU = Math.PI * 2;
 const smooth = (min: number, max: number, value: number): number => {
@@ -28,6 +29,7 @@ function geometryFromTriangles(positions: number[], colors: number[]): THREE.Buf
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -100,18 +102,33 @@ function mountainRidge(radius: number, height: number, offset: number, palette: 
 
 function landscapeMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    vertexColors: true, side: THREE.DoubleSide,
-    uniforms: { uHorizon: { value: new THREE.Color(0x98947b) } },
+    vertexColors: true, side: THREE.DoubleSide,lights:true,
+    uniforms: { uHorizon: { value: new THREE.Color(0x98947b) },uTerrainTint:{value:new THREE.Color(0xffffff)},
+      uTerrainStrength:{value:1},...THREE.UniformsUtils.clone(THREE.UniformsLib.lights) },
     vertexShader: `
-      varying vec3 vColor; varying vec3 vPosition;
-      void main(){vColor=color; vec4 world=modelMatrix*vec4(position,1.0);
-        vPosition=world.xyz; gl_Position=projectionMatrix*viewMatrix*world;}`,
+      #include <common>
+      #include <shadowmap_pars_vertex>
+      varying vec3 vColor;varying vec3 vPosition;
+      void main(){
+        vColor=color;vec4 worldPosition=modelMatrix*vec4(position,1.);
+        vec3 transformedNormal=normalize(normalMatrix*normal);vec4 mvPosition=viewMatrix*worldPosition;
+        vPosition=worldPosition.xyz;
+        #include <shadowmap_vertex>
+        gl_Position=projectionMatrix*mvPosition;
+      }`,
     fragmentShader: `
-      uniform vec3 uHorizon; varying vec3 vColor; varying vec3 vPosition;
+      #include <common>
+      #include <shadowmap_pars_fragment>
+      uniform bool receiveShadow;
+      #include <shadowmask_pars_fragment>
+      uniform vec3 uHorizon;uniform vec3 uTerrainTint;uniform float uTerrainStrength;
+      varying vec3 vColor; varying vec3 vPosition;
       void main(){
         float distanceToEye=length(vPosition-cameraPosition);
         float haze=smoothstep(8500.0,43000.0,distanceToEye)*0.87;
-        vec3 col=mix(vColor,uHorizon,haze);
+        float sunlight=mix(.37,1.,getShadowMask());
+        vec3 lit=vColor*uTerrainTint*uTerrainStrength*sunlight;
+        vec3 col=mix(lit,uHorizon,haze);
         gl_FragColor=vec4(col,1.0);
         #include <colorspace_fragment>
       }`,
@@ -178,7 +195,7 @@ export class Landscape {
     this.geometry.push(createPlainsGeometry(coreRadius),mountainRidge(17800*scale,nearHeight,.2,0x687a78),mountainRidge(30200*scale,titleScenery?7400:5600,.64,0x889392));
     for(const geometry of this.geometry) {
       const mesh=new THREE.Mesh(geometry,this.terrainMaterial);
-      this.ground.add(mesh);
+      mesh.receiveShadow=true;this.ground.add(mesh);
     }
     for(const [idx,height] of CLOUD_HEIGHTS.entries()) {
       const group=new THREE.Group();
@@ -195,18 +212,21 @@ export class Landscape {
       }
     }
   }
-  update(altitude: number, stageOffset: number, elapsed: number, title = false): void {
+  update(altitude: number, stageOffset: number, elapsed: number, title = false,cycle?:TitleCycleSample): void {
     this.group.position.y=-Math.max(0,stageOffset)*BLOCK_SIZE;
     const dusk=smooth(12,90,altitude),night=smooth(85,190,altitude);
     this.tint.copy(this.dayHaze).lerp(this.duskHaze,dusk).lerp(this.nightHaze,night);
-    (this.terrainMaterial.uniforms.uHorizon!.value as THREE.Color).copy(this.tint);
+    const uniforms=this.terrainMaterial.uniforms;
+    (uniforms.uHorizon!.value as THREE.Color).copy(cycle?cycle.haze:this.tint);
+    (uniforms.uTerrainTint!.value as THREE.Color).copy(cycle?cycle.ground:new THREE.Color(0xffffff));
+    uniforms.uTerrainStrength!.value=cycle?THREE.MathUtils.lerp(1.14,.43,cycle.night):1;
     this.ground.visible=stageOffset<240;
     for (const bank of this.banks) {
       const alpha=title?(bank.height===30?.47:bank.height===57?.34:0):.78*cloudVisibility(altitude,bank.height);
       bank.group.visible=alpha>.015;
       bank.group.rotation.y=elapsed*.0035+(bank.height%17)*.08;
       for(const material of bank.materials){
-        material.opacity=alpha;material.color.copy(this.cloudDay).lerp(this.cloudNight,night*.85+dusk*.12);
+        material.opacity=alpha;material.color.copy(this.cloudDay).lerp(this.cloudNight,cycle?cycle.night*.9:night*.85+dusk*.12);
       }
     }
   }
