@@ -47,8 +47,9 @@ describe('continuous endless sections',()=>{
     expect(swingHits(hazard,1.1,pose.x+8,pose.y-.8,50)).toBe(false);
     expect(swingPose(hazard,1.1)).not.toEqual(swingPose(hazard,0));
     expect(lavaHeight(0)).toBe(-3);
-    expect(lavaHeight(5000)).toBe(-3);
-    expect(lavaHeight(25000)).toBeGreaterThan(1);
+    expect(lavaHeight(1000)).toBeCloseTo(-2.25);
+    expect(lavaHeight(5000)).toBeCloseTo(.75);
+    expect(lavaHeight(5500)).toBeGreaterThan(1);
   },15000);
   it('persists independent peak heights without changing finite records',()=>{
     let saved:string|null=null;

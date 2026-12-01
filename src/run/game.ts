@@ -87,12 +87,13 @@ export class Game {
   get stageOffset():number{return 0;}
   get sectionIndices():number[]{return this.stream?.indices??[0];}
   get theme():EndlessTheme{return this.dependencies.theme??'classic';}
-  get lavaLevel():number{return lavaHeight(this.tracker.runMilliseconds);}
+  get lavaLevel():number{return lavaHeight(this.lavaTicks*TICK_SECONDS*1000);}
   get runSeconds():number{return this.tracker.runMilliseconds/1000;}
   get highest():number{return Math.floor(this.endlessPeak);}
   private stream:EndlessStream|null=null;
   private endlessPeak=0;
   private bestAtStart=0;
+  private lavaTicks=0;
   private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
@@ -280,6 +281,7 @@ export class Game {
       if (effect === 'jump' || effect === 'wall') this.dependencies.audio.cue('jump');
       this.tracker.tick();
       if(this.stream){
+        if(this.theme==='lava')this.lavaTicks+=1;
         if(this.tracker.started){
           this.endlessPeak=Math.max(this.endlessPeak,session.player.y);
           this.dependencies.storage.recordHeight(this.theme,this.endlessPeak,this.tracker.startSeed);
@@ -377,7 +379,7 @@ export class Game {
     this.state='complete';
     const height=Math.floor(this.endlessPeak);
     const best=this.dependencies.storage.bestHeight(this.theme);
-    const newBest=height>this.bestAtStart;
+    const newBest=best>this.bestAtStart&&height===best;
     this.dependencies.audio.fanfare(newBest?'record':'failure');
     const result:EndlessResult={theme:this.theme,seed:this.tracker.startSeed,height,best,newBest,reason};
     queueMicrotask(()=>{
@@ -404,7 +406,7 @@ export class Game {
       const session=new LevelSession(first.level.seed,first.level.stage,world,
         player=>this.stream?.hit(player.x,player.y,this.runSeconds)??false);
       this.active={level:first.level,view:first.view,session};
-      this.endlessPeak=session.player.y;
+      this.endlessPeak=session.player.y;this.lavaTicks=0;
       this.bestAtStart=this.dependencies.storage.bestHeight(this.theme);
       this.attempt=null;this.particles.clear();this.playerView.reset();this.ghostView.group.visible=false;
       this.previous={x:session.player.x,y:session.player.y};this.camera.snap();this.playerView.group.visible=true;

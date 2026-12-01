@@ -8,7 +8,9 @@ export const ENDLESS_THEMES = [
   { theme:'synthwave', name:'Neon Horizon', description:'Infinite climb to the neon matrix.' },
 ] as const;
 export interface EndlessResult { theme:EndlessTheme; seed:number; height:number; best:number; newBest:boolean; reason:string }
-export function lavaHeight(milliseconds:number):number { return -3+Math.max(0,milliseconds-5000)*.00024; }
+export const LAVA_RISE_BLOCKS_PER_SECOND=.75;
+/** No grace period: the surface rises immediately once the level is ready. */
+export function lavaHeight(milliseconds:number):number {return -3+Math.max(0,milliseconds)/1000*LAVA_RISE_BLOCKS_PER_SECOND;}
 export const SYNTHWAVE_SEED = 1984;
 export function isSynthwaveSeed(seed: number): boolean { return seed === SYNTHWAVE_SEED; }
 export const CAMPAIGN_SEEDS = [

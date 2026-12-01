@@ -109,13 +109,26 @@ describe('app-to-run integration',()=>{
   it('ends a lava run when the rising surface reaches the player and keeps the local best',async()=>{
     const {game,input,step,storage,endlessComplete,complete}=await launch('endless',undefined,false,'lava');
     input.press('KeyW');
-    await step(300);
+    await step(60);
     input.release('KeyW');
     expect(endlessComplete).toHaveBeenCalledTimes(1);
     expect(endlessComplete.mock.calls[0]![0]).toMatchObject({theme:'lava',reason:'Caught by lava',height:1,best:1});
     expect(complete).not.toHaveBeenCalled();
     expect(storage.bestHeight('lava')).toBe(1);
     expect(storage.bestHeight('classic')).toBe(0);
+    game.dispose();
+  });
+  it('starts rising immediately even if the player remains idle',async()=>{
+    const {game,step,storage,endlessComplete,fanfare}=await launch('endless',undefined,false,'lava');
+    const initial=game.lavaLevel;
+    await step(10);
+    expect(game.lavaLevel).toBeGreaterThan(initial+.5);
+    expect(game.runSeconds).toBe(0);
+    await step(50);
+    expect(endlessComplete).toHaveBeenCalledTimes(1);
+    expect(endlessComplete.mock.calls[0]![0]).toMatchObject({reason:'Caught by lava',newBest:false});
+    expect(storage.bestHeight('lava')).toBe(0);
+    expect(fanfare).toHaveBeenCalledWith('failure');
     game.dispose();
   });
   it('climbs multiple seamless sections with the same session, inventory and clock',async()=>{

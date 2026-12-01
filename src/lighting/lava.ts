@@ -6,32 +6,33 @@ import { SwingAssets } from '../rendering/swing_obstacles';
 const RADIUS=9400, TAU=Math.PI*2, BUBBLES=52;
 const hash=(n:number):number=>{const x=Math.sin(n*12.9898+78.233)*43758.5453;return x-Math.floor(x);};
 
-/** Two sliding, distorted nearest-filter texture layers over a hot crack mask.
+/** Two sliding, distorted color/emissive texture pairs. Both maps share UVs so hot regions align.
  * World-space coordinates keep the flow coherent as the pool rises. */
 export function createLavaMaterial():THREE.ShaderMaterial {
-  const tile=pixelTile('lava');
+  const tile=pixelTile('lava'),emissive=pixelTile('lava-emissive');
   const material=new THREE.ShaderMaterial({
-    uniforms:{uLava:{value:tile},uTime:{value:0}},
+    uniforms:{uLava:{value:tile},uLavaEmissive:{value:emissive},uTime:{value:0}},
     vertexShader:`varying vec3 vWorld; void main(){vec4 world=modelMatrix*vec4(position,1.);vWorld=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;}`,
-    fragmentShader:`uniform sampler2D uLava;uniform float uTime;varying vec3 vWorld;
+    fragmentShader:`uniform sampler2D uLava;uniform sampler2D uLavaEmissive;uniform float uTime;varying vec3 vWorld;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){
-        vec2 p=vWorld.xz/950.;
-        vec2 flow=vec2(sin(p.y*2.1+uTime*.40),cos(p.x*1.7-uTime*.34))*.13;
-        vec3 a=texture2D(uLava,p+flow+vec2(uTime*.032,-uTime*.018)).rgb;
-        vec3 b=texture2D(uLava,p*.61-flow+vec2(-uTime*.025,uTime*.012)).rgb;
-        float heat=clamp(a.r*.58+b.r*.45,0.,1.);
-        float cracks=smoothstep(.27,.67,heat);
-        float crust=1.-smoothstep(.12,.37,heat);
-        vec3 dark=vec3(.062,.007,.003),hot=vec3(1.,.13,.015);
-        vec3 col=mix(dark,hot,cracks);col=mix(col,vec3(1.,.61,.075),smoothstep(.59,.88,heat)*.83);
-        col*=1.-crust*.40;
-        float grit=hash(floor(vWorld.xz/15.));col*=.91+.15*grit;
+        vec2 p=vWorld.xz/1500.;
+        vec2 flow=vec2(sin(p.y*2.1+uTime*.40),cos(p.x*1.7-uTime*.34))*.105;
+        vec2 uvA=p+flow+vec2(uTime*.033,-uTime*.019);
+        vec2 uvB=p*.71-flow*.55+vec2(-uTime*.023,uTime*.016);
+        float blend=.18+.07*sin(p.x*2.4+p.y*1.6+uTime*.6);
+        vec3 base=mix(texture2D(uLava,uvA).rgb,texture2D(uLava,uvB).rgb,blend);
+        vec3 emission=mix(texture2D(uLavaEmissive,uvA).rgb,texture2D(uLavaEmissive,uvB).rgb,blend);
+        float heatDrift=.95+.15*sin(uTime*1.2+p.x*1.8+p.y*1.45);
+        // Keep the original color pattern visible; only the matching hot channels emit.
+        vec3 col=base*.83+emission*heatDrift*1.22;
+        col=col/(vec3(1.)+col*.23);
+        float grit=hash(floor(vWorld.xz/15.));col*=.97+.06*grit;
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
   });
-  material.addEventListener('dispose',()=>tile.dispose());return material;
+  material.addEventListener('dispose',()=>{tile.dispose();emissive.dispose();});return material;
 }
 
 interface WallSection {group:THREE.Group; pendulums:{pivot:THREE.Vector3; tangent:THREE.Vector3; ball:THREE.Group; rod:THREE.Mesh; phase:number; length:number}[]}
