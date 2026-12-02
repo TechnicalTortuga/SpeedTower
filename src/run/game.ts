@@ -26,7 +26,7 @@ import type { GhostStorage } from './ghost_storage';
 import type { Level, LevelLoader } from './level_loader';
 import { LevelSession, type LevelEvent } from './level_session';
 import { RunTracker } from './run_tracker';
-import { randomSeed } from './seeds';
+import { nextSeed, randomSeed } from './seeds';
 import type { RunStorage } from './storage';
 
 /** Longest stall that is simulated afterwards; beyond it the game just loses time. */
@@ -100,6 +100,8 @@ export class Game {
   private attempt: Attempt | null = null;
   private resumeState: 'playing' | 'waiting' = 'playing';
   private active: ActiveLevel | null = null;
+  /** Seeded towers: the next tower, built ahead so the exit can swap it in. */
+  private upcoming: PreparedLevel | null = null;
   /** First level of the run, kept so restarting is immediate. */
   private firstLevel: Level | null = null;
   /** Increases whenever a run is replaced, so late loads are ignored. */
@@ -131,6 +133,7 @@ export class Game {
       newSeed: () => this.startRun(randomSeed()),
       playSeed: (seed) => this.startRun(seed),
       toggleLoop: () => this.toggleLoop(),
+      toggleAutoAdvance: () => this.toggleAutoAdvance(),
       toggleGhost: () => this.toggleGhost(),
       saveSeed: (seed) => {
         const stored = this.dependencies.storage.saveSeed(seed);
@@ -204,6 +207,10 @@ export class Game {
     if (input.takeAction('loop')) this.toggleLoop();
     if (input.takeAction('ghost')) this.toggleGhost();
 
+    // Mesh the next tower a piece at a time so the exit only has to swap it in.
+    if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
+    if (this.state === 'waiting' && this.upcoming && !this.stream) this.advance();
+
     if(this.stream && (this.state==='playing'||this.state==='waiting')){
       this.stream.update(this.endlessPeak);
       if(this.state==='waiting'&&!this.stream.mustWait(this.altitude))this.state='playing';
@@ -219,7 +226,7 @@ export class Game {
   metrics(): GameMetrics {
     const active = this.active;
     const mesh = (this.stream?.viewAt(this.altitude)??active?.view)?.stats;
-    const pending = this.stream?.preparingView?.stats;
+    const pending = (this.stream?.preparingView ?? this.upcoming?.view)?.stats;
     return {
       level:
         active && mesh
@@ -369,9 +376,42 @@ export class Game {
       this.resetLevel(summary);
       return;
     }
+    if (this.dependencies.storage.autoAdvance) {
+      this.hud.toast(summary);
+      if (this.upcoming) this.advance();
+      else this.state = 'waiting';
+      return;
+    }
     this.state='complete';
     this.discardUpcoming();
     queueMicrotask(()=>this.dependencies.onComplete(result.milliseconds,result.seed));
+  }
+
+  private advance(): void {
+    const next = this.upcoming;
+    if (!next) return;
+    const startedAt = performance.now();
+    this.upcoming = null;
+    next.view.finish();
+    this.tracker.beginNextLevel(next.level.seed);
+    this.install(next);
+    this.state = 'playing';
+    this.prepareNext();
+    this.swapMs = performance.now() - startedAt;
+  }
+
+  private prepareNext(): void {
+    if (this.stream || !this.dependencies.storage.autoAdvance) return;
+    const generation = this.generation;
+    this.dependencies.loader.load(nextSeed(this.tracker.seed)).then(
+      (level) => {
+        if (generation !== this.generation) return;
+        // Read its ghost now, so reaching the exit does not wait on storage.
+        this.dependencies.ghosts.load(level.seed);
+        this.upcoming = { level, view: new LevelView(level.stage, this.dependencies.assets) };
+      },
+      (error: unknown) => this.fail(generation, error)
+    );
   }
 
   private finishEndless(reason:string):void {
@@ -413,6 +453,7 @@ export class Game {
     }else{
       const view=new LevelView(level.stage,this.dependencies.assets);view.finish();
       this.install({level,view});
+      this.prepareNext();
     }
     this.dependencies.input.clear();
     this.accumulator=0;this.state='playing';
@@ -460,6 +501,8 @@ export class Game {
   }
 
   private discardUpcoming():number {
+    this.upcoming?.view.dispose();
+    this.upcoming = null;
     this.generation+=1;
     return this.generation;
   }
@@ -468,6 +511,18 @@ export class Game {
     if(this.stream){this.hud.toast('Endless has no summit to loop');return;}
     this.looping = !this.looping;
     this.hud.toast(this.looping ? 'Looping this seed' : 'Loop off');
+    if (this.state === 'paused' || this.state === 'failed') this.showMenu();
+  }
+
+  private toggleAutoAdvance(): void {
+    const enabled = !this.dependencies.storage.autoAdvance;
+    this.dependencies.storage.setAutoAdvance(enabled);
+    if (enabled) {
+      if (!this.upcoming) this.prepareNext();
+    } else if (this.state !== 'loading') {
+      this.discardUpcoming();
+    }
+    this.hud.toast(enabled ? 'Instant next tower on' : 'Instant next tower off');
     if (this.state === 'paused' || this.state === 'failed') this.showMenu();
   }
 
@@ -529,6 +584,7 @@ export class Game {
       previousSeed: this.tracker.previousSeed,
       canResume: this.state === 'paused',
       looping: this.looping,
+      autoAdvance: storage.autoAdvance,
       endless:this.dependencies.mode==='endless',
       ...(this.stream?{heightScore:this.highest,topScore:storage.bestHeight(this.theme)}:{}),
       ghost: storage.ghostEnabled,

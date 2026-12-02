@@ -13,6 +13,7 @@ export interface PauseActions {
   newSeed(): void;
   playSeed(seed: number): void;
   toggleLoop(): void;
+  toggleAutoAdvance(): void;
   toggleGhost(): void;
   saveSeed(seed: number): void;
   removeSeed(seed: number): void;
@@ -28,6 +29,7 @@ export interface PauseModel {
   heightScore?:number;
   topScore?:number;
   looping: boolean;
+  autoAdvance: boolean;
   ghost: boolean;
   message: string;
   saved: readonly { seed: number; best: BestTimes }[];
@@ -219,6 +221,12 @@ export class PauseMenu {
       () => this.actions.toggleLoop()
     );
     loop.setAttribute('aria-pressed', String(model.looping));
+    const advance = button(
+      seedOptions,
+      `Instant next tower: ${model.autoAdvance ? 'On' : 'Off'}`,
+      () => this.actions.toggleAutoAdvance()
+    );
+    advance.setAttribute('aria-pressed', String(model.autoAdvance));
     const ghost = button(
       seedOptions,
       `Ghost of your best run: ${model.ghost ? 'On' : 'Off'}${hint('ghost')}`,
