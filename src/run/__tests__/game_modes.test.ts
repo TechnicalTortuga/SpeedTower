@@ -44,7 +44,7 @@ function makeStage(): VoxelStage {
   return stage;
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-async function launch(mode:RunMode, best?: number, hazard = false, theme:EndlessTheme='classic') {
+async function launch(mode:RunMode, best?: number, hazard = false, theme:EndlessTheme='classic', autoAdvance = false) {
   const input = new KeyboardInput(new KeyBindings());
   const complete = vi.fn(), exit = vi.fn(), endlessComplete=vi.fn();
   const load = vi.fn(async (seed:number) => {
@@ -53,6 +53,7 @@ async function launch(mode:RunMode, best?: number, hazard = false, theme:Endless
     return { seed, stage, generationMs:0 };
   });
   const storage = new RunStorage(null);
+  storage.setAutoAdvance(autoAdvance);
   if (best !== undefined) storage.recordTime({ seed:13327, milliseconds:best, paused:false });
   const audio = new GameAudio(null);
   const fanfare = vi.spyOn(audio, 'fanfare');
@@ -87,6 +88,22 @@ describe('app-to-run integration',()=>{
     expect(complete.mock.calls[0]![1]).toBe(13327);
     expect(load).toHaveBeenCalledTimes(1);
     expect(fanfare.mock.calls).toEqual([['record']]);
+    game.dispose();
+  });
+  it('flows into the next seeded tower without a win screen when instant next tower is on',async()=>{
+    const {game,complete,load,walk}=await launch('finite',undefined,false,'classic',true);
+    await walk(2);
+    expect(load.mock.calls[1]![0]).toBe(nextSeed(13327));
+    await walk(30);
+    expect(complete).not.toHaveBeenCalled();
+    expect(game.seed).toBe(nextSeed(13327));
+    game.dispose();
+  });
+  it('does not preload or advance when instant next tower is off',async()=>{
+    const {game,complete,load,walk}=await launch('finite');
+    await walk(20);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(1);
     game.dispose();
   });
   it('plays ordinary success when a seed record is not beaten',async()=>{

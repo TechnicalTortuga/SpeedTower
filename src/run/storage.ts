@@ -23,6 +23,8 @@ interface StoredData {
   best: Record<string, BestTimes>;
   /** Whether the ghost of the best run is shown. */
   ghost: boolean;
+  /** Whether finishing a seeded tower flows straight into the next one. */
+  instantNext: boolean;
   heights: Partial<Record<EndlessTheme,{height:number;seed:number}>>;
 }
 
@@ -33,7 +35,7 @@ const isTime = (value: unknown): value is number =>
 
 /** Reads stored data, dropping anything malformed. */
 function parse(text: string | null): StoredData {
-  const data: StoredData = { saved: [], best: {}, ghost: true, heights:{} };
+  const data: StoredData = { saved: [], best: {}, ghost: true, instantNext: false, heights:{} };
   if (!text) return data;
 
   let raw: unknown;
@@ -43,9 +45,10 @@ function parse(text: string | null): StoredData {
     return data;
   }
   if (typeof raw !== 'object' || raw === null) return data;
-  const { saved, best, ghost, heights } = raw as { saved?: unknown; best?: unknown; ghost?: unknown; heights?:unknown };
+  const { saved, best, ghost, instantNext, heights } = raw as { saved?: unknown; best?: unknown; ghost?: unknown; instantNext?: unknown; heights?:unknown };
 
   data.ghost = ghost !== false;
+  data.instantNext = instantNext === true;
   if(typeof heights==='object' && heights!==null){
     for(const theme of ['classic','lava','synthwave'] as const){
       const r=(heights as Record<string,unknown>)[theme];
@@ -110,6 +113,15 @@ export class RunStorage {
 
   setGhostEnabled(enabled: boolean): boolean {
     this.data.ghost = enabled;
+    return this.write();
+  }
+
+  get autoAdvance(): boolean {
+    return this.data.instantNext;
+  }
+
+  setAutoAdvance(enabled: boolean): boolean {
+    this.data.instantNext = enabled;
     return this.write();
   }
 
