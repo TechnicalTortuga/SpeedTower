@@ -1,9 +1,16 @@
 import type { BoostKind } from '../boosts/inventory';
-import type { Action, KeyBindings } from '../player/keybindings';
+import type { KeyBindings } from '../player/keybindings';
 import type { BestTimes, FastestTime } from '../run/storage';
+import { formatHeight } from './format_height';
 
 const BOOST_NAMES: Record<BoostKind, string> = { speed: 'Speed', jump: 'Jump' };
 const TOAST_MILLISECONDS = 2200;
+
+/** Consistent title case and one emphatic ending for gameplay event notices. */
+export function formatEventMessage(message: string): string {
+  const text = message.trim().replace(/[.!?]+$/, '');
+  return text ? text.replace(/(^|[\s:·—(-])([a-z])/g, (_, prefix: string, letter: string) => prefix + letter.toUpperCase()) + '!' : '';
+}
 
 export function formatTime(milliseconds: number): string {
   const total = Math.max(0, Math.floor(milliseconds));
@@ -29,7 +36,7 @@ export function formatBest(times: BestTimes): string {
 
 function formatOverall(overall: FastestTime | null): string {
   if (!overall) return 'All-time best —';
-  return `All-time best ${formatTime(overall.milliseconds)} (seed ${overall.seed})`;
+  return `All-time best ${formatTime(overall.milliseconds)}`;
 }
 
 export interface HudModel {
@@ -53,6 +60,8 @@ export interface HudModel {
   effects: readonly { kind: BoostKind; seconds: number }[];
   /** Large centred notice, such as a loading message. */
   notice: string;
+  countdown?: string;
+  timerCentered?: boolean;
 }
 
 function element(parent: HTMLElement, className: string): HTMLDivElement {
@@ -65,66 +74,48 @@ function element(parent: HTMLElement, className: string): HTMLDivElement {
 export class Hud {
   private readonly root: HTMLDivElement;
   private readonly fields: Record<
-    'time' | 'delta' | 'run' | 'level' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
+    'time' | 'delta' | 'location' | 'best' | 'overall' | 'items' | 'toast' | 'notice',
     HTMLDivElement
   >;
-  private readonly help: HTMLDivElement;
   private toastTimer = 0;
 
   constructor(
     parent: HTMLElement,
-    private readonly bindings: KeyBindings,
-    private readonly endless=false
+    private readonly bindings: KeyBindings
   ) {
     this.root = element(parent, 'hud');
     const timing = element(this.root, 'hud-timing');
+    const time = element(timing, 'hud-time');
+    const details = element(timing, 'hud-details');
     this.fields = {
-      time: element(timing, 'hud-time'),
-      delta: element(timing, 'hud-delta'),
-      run: element(timing, 'hud-line'),
-      level: element(timing, 'hud-line'),
-      best: element(timing, 'hud-line'),
-      overall: element(timing, 'hud-line'),
+      time,
+      delta: element(details, 'hud-delta'),
+      location: element(details, 'hud-line'),
+      best: element(details, 'hud-line'),
+      overall: element(details, 'hud-line'),
       items: element(this.root, 'hud-items'),
       toast: element(this.root, 'hud-toast'),
       notice: element(this.root, 'hud-notice'),
     };
-    this.help = element(this.root, 'hud-help');
-    this.showKeys();
-  }
-
-  /** Rewrites the help line; call after the key bindings change. */
-  showKeys(): void {
-    const key = (action: Action): string => this.bindings.short(action);
-    this.help.textContent = [
-      `${key('left')}/${key('right')} move`,
-      `${key('sprint')} sprint`,
-      `${key('jump')} jump (hold for height, also off walls)`,
-      `${key('up')}/${key('down')} climb`,
-      `${key('down')} drop through / fast fall`,
-      `${key('boost1')}/${key('boost2')} boosts`,
-      `${key('reset')} ${this.endless?'restart run':'reset'}`,
-      ...(this.endless?[]:[`${key('loop')} loop seed`,`${key('ghost')} ghost`]),
-      'Esc pause',
-      'F3 stats',
-    ].join(' · ');
   }
 
   update(model: HudModel): void {
+    this.root.dataset.starting = String(Boolean(model.countdown));
+    this.root.dataset.timerPhase = model.countdown && model.countdown !== 'GO!' ? 'countdown' :
+      model.timerCentered ? 'center' : 'corner';
     this.set('time', formatTime(model.levelMilliseconds));
     const delta = model.ghostDeltaMilliseconds;
     this.set('delta', delta === null ? '' : `Ghost ${formatDelta(delta)}`);
     const pace = delta !== null && delta > 0 ? 'behind' : 'ahead';
     if (this.fields.delta.dataset.pace !== pace) this.fields.delta.dataset.pace = pace;
-    this.set('run', `Run ${formatTime(model.runMilliseconds)}`);
     this.set(
-      'level',
-      `${model.endless?'Section':'Level'} ${model.level} · Seed ${model.seed} · Height ${Math.floor(model.height)}${
+      'location',
+      `Seed ${model.seed} · Height ${formatHeight(model.height)}${
         model.looping ? ' · Looping' : ''
       }`
     );
-    this.set('best',model.endless?`Highest this run: ${model.endless.peak}`:`This seed: ${formatBest(model.best)}`);
-    this.set('overall',model.endless?`Top score: ${model.endless.best}${model.endless.lava===undefined?'':`  · Lava: ${Math.floor(model.endless.lava)}`}`:formatOverall(model.overall));
+    this.set('best',model.endless?`Highest this run: ${formatHeight(model.endless.peak)}`:`This seed: ${formatBest(model.best)}`);
+    this.set('overall',model.endless?`Best: ${formatHeight(model.endless.best)}${model.endless.lava===undefined?'':`  · Lava: ${formatHeight(model.endless.lava)}`}`:formatOverall(model.overall));
 
     const slot = (key: string, kind: BoostKind | null | undefined): string =>
       `[${key}] ${kind ? BOOST_NAMES[kind] : '—'}`;
@@ -141,12 +132,12 @@ export class Hud {
       ...(model.hops > 0 ? [`Hop ×${model.hops}`] : []),
     ];
     this.set('items', items.join('   '));
-    this.set('notice', model.notice);
+    this.set('notice', model.countdown ?? model.notice);
   }
 
   toast(message: string): void {
     window.clearTimeout(this.toastTimer);
-    this.set('toast', message);
+    this.set('toast', formatEventMessage(message));
     this.toastTimer = window.setTimeout(() => this.set('toast', ''), TOAST_MILLISECONDS);
   }
 
@@ -154,6 +145,8 @@ export class Hud {
     window.clearTimeout(this.toastTimer);
     this.root.remove();
   }
+
+  setVisible(visible: boolean): void { this.root.hidden = !visible; }
 
   /** Writes only on change to avoid per-frame layout work. */
   private set(field: keyof Hud['fields'], text: string): void {

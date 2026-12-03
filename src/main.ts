@@ -7,6 +7,7 @@ import { createScene } from './rendering/scene';
 import { Game } from './run/game';
 import { GameAudio } from './run/audio';
 import { AppMenu } from './ui/app_menu';
+import { LoadingOverlay } from './ui/loading_overlay';
 import { isSynthwaveSeed, type EndlessTheme, type RunMode, type RunSpec } from './run/modes';
 import { SynthwaveEnvironment } from './lighting/synthwave';
 import { LavaEnvironment } from './lighting/lava';
@@ -54,6 +55,7 @@ let synthwave: SynthwaveEnvironment | null = null;
 let lava:LavaEnvironment|null=null;
 let currentTheme:EndlessTheme='classic';
 let currentMode:RunMode='finite';
+let gameplayShown=false;
 const bindings = new KeyBindings(browserStorage());
 const input = new KeyboardInput(bindings);
 const view = createScene(container, {
@@ -62,12 +64,22 @@ const view = createScene(container, {
   onFrame: (elapsed, camera) => {
     if(game){
       game.frame(performance.now()/1000,camera);
+      loading.show(game.loading);
+      if(!game.ready){
+        if(gameplayShown)audio.music('menu');
+        gameplayShown=false;
+        view.setPresentation(title);
+        if(title){title.update(elapsed);updateSharedUniforms(elapsed,title.camera);}
+        return;
+      }
       const seed=game.seed;
       if(seed!==null){
         const theme:EndlessTheme=currentMode==='endless'?game.theme:isSynthwaveSeed(seed)?'synthwave':'classic';
-        if(theme!==currentTheme)audio.music(theme==='synthwave'?'neon':'tower');
+        if(!gameplayShown||theme!==currentTheme)audio.music(theme==='synthwave'?'neon':'tower');
         applyTheme(theme,game.altitude,seed);
       }
+      gameplayShown=true;
+      view.setPresentation(null);
       view.setCoreSections(game.sectionIndices);
       atmosphere.update(camera,game.lavaLevel*BLOCK_SIZE,elapsed);
       if(currentTheme==='synthwave'){
@@ -83,7 +95,7 @@ const view = createScene(container, {
   },
   onRendered: (renderMs) => {
     const running = game;
-    if (!running) return;
+    if (!running?.ready) return;
     if (input.takePress('F3')) debugHud?.toggle();
     debugHud?.frame(
       performance.now(),
@@ -134,6 +146,8 @@ function closeRun(): void {
   game?.dispose(); game = null;clearTorchLights();
   debugHud?.dispose(); debugHud = null;
   input.clear();
+  gameplayShown=false;
+  loading.show(false);
   applyTheme('classic');
   view.setCoreSections([0]);
   if(title)view.setPresentation(title);
@@ -142,9 +156,10 @@ function start(spec: RunSpec): void {
   closeRun(); menu.hide();
   currentMode=spec.mode;
   const theme:EndlessTheme=spec.mode==='endless'?(spec.theme??'classic'):isSynthwaveSeed(spec.seed)?'synthwave':'classic';
-  audio.music(theme==='synthwave'?'neon':'tower');
+  audio.music('menu');
   audio.stopFanfare();
-  view.setPresentation(null);
+  view.setPresentation(title);
+  loading.show(true);
   applyTheme(theme,0,spec.seed);
   game = new Game({ scene: view.scene, assets, playerAtlas, loader: new LevelLoader(columns, CHUNK_HEIGHT), input, bindings, storage, ghosts, uiRoot: document.body, mode: spec.mode, theme, audio,
     onExit: () => { audio.music('menu'); audio.stopFanfare(); closeRun(); menu.home(); },
@@ -155,6 +170,7 @@ function start(spec: RunSpec): void {
   game.startRun(spec.seed);
 }
 const menu = new AppMenu(document.body, audio, start,storage);
+const loading = new LoadingOverlay(document.body);
 
 /** Keys released while the page is unfocused never report it, so drop them and pause. */
 const suspend = (): void => {
@@ -178,7 +194,7 @@ if (import.meta.hot) {
     window.removeEventListener('keydown', unlockAudio, true);
     detachInput();
     closeRun();
-    menu.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); lava?.dispose(); title?.dispose();
+    menu.dispose(); loading.dispose(); audio.dispose(); sky?.dispose(); landscape?.dispose(); synthwave?.dispose(); lava?.dispose(); title?.dispose();
     playerAtlas.dispose();assets.dispose();
     blockMaterial.dispose();
     atmosphere.dispose();view.dispose();

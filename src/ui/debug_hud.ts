@@ -121,6 +121,7 @@ export class DebugHud {
 
   constructor(parent: HTMLElement) {
     this.panel.className = 'debug-hud';
+    this.panel.hidden = true;
     parent.appendChild(this.panel);
   }
 

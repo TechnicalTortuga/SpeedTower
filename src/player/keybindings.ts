@@ -15,6 +15,9 @@ export const GAME_ACTIONS = [
   },
   { id: 'jump', label: 'Jump', short: 'Jump', defaults: ['Space', null] },
   { id: 'sprint', label: 'Sprint', short: 'Sprint', defaults: ['ShiftLeft', 'ShiftRight'] },
+  { id: 'slide', label: 'Slide', short: 'Slide', defaults: ['KeyC', 'AltLeft'] },
+  { id: 'zoomOut', label: 'Zoom out', short: 'Zoom out', defaults: ['BracketLeft', null] },
+  { id: 'zoomIn', label: 'Zoom in', short: 'Zoom in', defaults: ['BracketRight', null] },
   { id: 'boost1', label: 'Use first boost', short: 'Boost 1', defaults: ['KeyQ', null] },
   { id: 'boost2', label: 'Use second boost', short: 'Boost 2', defaults: ['KeyE', null] },
   { id: 'reset', label: 'Reset level', short: 'Reset', defaults: ['KeyR', null] },
@@ -37,7 +40,7 @@ export const FIXED_KEYS: ReadonlyMap<string, string> = new Map([
  * keys, Tab for menu navigation, lock keys, and Backspace, which empties a slot.
  */
 const ASSIGNABLE =
-  /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space|Enter|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash|Insert|Delete|Home|End|Page(Up|Down))$/;
+  /^(Key[A-Z]|Digit\d|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|(Shift|Alt)(Left|Right)|Space|Enter|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash|Insert|Delete|Home|End|Page(Up|Down))$/;
 
 export const isAssignable = (code: string): boolean => ASSIGNABLE.test(code);
 
@@ -48,6 +51,8 @@ const KEY_NAMES: Record<string, string> = {
   ArrowRight: '→',
   ShiftLeft: 'L Shift',
   ShiftRight: 'R Shift',
+  AltLeft: 'L Alt/Option',
+  AltRight: 'R Alt/Option',
   Backquote: '`',
   Minus: '-',
   Equal: '=',

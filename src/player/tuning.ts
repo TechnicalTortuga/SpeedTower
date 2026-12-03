@@ -12,6 +12,9 @@ export const PLAYER_HEIGHT = 1.6;
 export const RUN_SPEED = 8;
 /** Run speed multiplier while sprinting. A speed boost replaces it rather than adding. */
 export const SPRINT_MULTIPLIER = 1.33;
+/** A committed ground slide with a brief coast after movement input is released. */
+export const SLIDE_SECONDS = 0.5;
+export const SLIDE_SPEED_MULTIPLIER = 1.15;
 export const GRAVITY = 45;
 export const MAX_FALL_SPEED = 32;
 /** Pressing down in the air falls at least this fast, up to the limit below. */

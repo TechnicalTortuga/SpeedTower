@@ -5,6 +5,7 @@ import { JumpPadEffect, createEffectMaterial } from '../effects';
 import { CLOUD_HEIGHTS, cloudVisibility, createPlainsGeometry, Landscape, plainHeight } from '../landscape';
 import { SHARED_UNIFORMS } from '../shaders';
 import { TitleScene } from '../../rendering/title_scene';
+import { PortalEffect } from '../portal';
 
 describe('landscape presentation',()=>{
   it('keeps the tower foundation flat and generates surrounding hills',()=>{
@@ -50,6 +51,25 @@ describe('landscape presentation',()=>{
   });
 });
 describe('reusable aura shader',()=>{
+  it('shares animated portal resources, uses a tall oval, and disposes them once',()=>{
+    const effect=new PortalEffect(), a=effect.create('start'), b=effect.create('start'), exit=effect.create('exit');
+    const face=a.children[0] as THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>;
+    const second=b.children[0] as THREE.Mesh;
+    const rim=a.children[1] as THREE.Mesh;
+    expect(face.geometry).toBe(second.geometry);
+    expect(face.material).toBe(second.material);
+    expect((exit.children[0] as THREE.Mesh).material).not.toBe(face.material);
+    expect(face.material.uniforms.uTime).toBe(SHARED_UNIFORMS.uTime);
+    expect(face.material.depthWrite).toBe(false);
+    const size=new THREE.Box3().setFromObject(a).getSize(new THREE.Vector3());
+    expect(size.y).toBeGreaterThan(size.x*1.8);
+    const faceDisposed=vi.spyOn(face.geometry,'dispose'), rimDisposed=vi.spyOn(rim.geometry,'dispose');
+    const materialDisposed=vi.spyOn(face.material,'dispose');
+    effect.dispose();
+    expect(faceDisposed).toHaveBeenCalledTimes(1);
+    expect(rimDisposed).toHaveBeenCalledTimes(1);
+    expect(materialDisposed).toHaveBeenCalledTimes(1);
+  });
   it('shares the world clock and uses additive depth-tested transparency',()=>{
     const material=createEffectMaterial('ring',0x80ffd2);
     expect(material.uniforms.uTime).toBe(SHARED_UNIFORMS.uTime);

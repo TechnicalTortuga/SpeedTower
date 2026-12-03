@@ -34,7 +34,7 @@ const MAX_FRAME_SECONDS = 0.25;
 /** Entries in the pause menu's list of fastest times. */
 const FASTEST_SHOWN = 10;
 
-type State = 'loading' | 'playing' | 'waiting' | 'paused' | 'failed' | 'complete';
+type State = 'loading' | 'countdown' | 'playing' | 'waiting' | 'paused' | 'failed' | 'complete';
 
 interface PreparedLevel {
   level: Level;
@@ -83,6 +83,8 @@ export class Game {
   private readonly hud: Hud;
   private readonly particles: MotionParticles;
   get seed(): number | null { return this.active?.level.seed ?? null; }
+  get loading(): boolean { return this.state === 'loading'; }
+  get ready(): boolean { return !this.loading && this.state !== 'failed' && this.active !== null; }
   get altitude():number{return Math.max(0,this.active?.session.player.y??0);}
   get stageOffset():number{return 0;}
   get sectionIndices():number[]{return this.stream?.indices??[0];}
@@ -92,13 +94,18 @@ export class Game {
   get highest():number{return Math.floor(this.endlessPeak);}
   private stream:EndlessStream|null=null;
   private endlessPeak=0;
+  /** The clock starts on GO, but standing at spawn alone is not a height attempt. */
+  private heightAttemptStarted=false;
   private bestAtStart=0;
   private lavaTicks=0;
   private readonly heightBar: HeightBar;
   private readonly menu: PauseMenu;
   private state: State = 'loading';
   private attempt: Attempt | null = null;
-  private resumeState: 'playing' | 'waiting' = 'playing';
+  private resumeState: 'countdown' | 'playing' | 'waiting' = 'playing';
+  private countdownRemaining = 0;
+  private goRemaining = 0;
+  private timerCenterRemaining = 0;
   private active: ActiveLevel | null = null;
   /** Seeded towers: the next tower, built ahead so the exit can swap it in. */
   private upcoming: PreparedLevel | null = null;
@@ -120,8 +127,10 @@ export class Game {
     this.playerView=new PlayerView(false,dependencies.playerAtlas);
     this.ghostView=new PlayerView(true,dependencies.playerAtlas);
     this.particles = new MotionParticles(dependencies.scene);
-    this.hud = new Hud(dependencies.uiRoot, dependencies.bindings,dependencies.mode==='endless');
+    this.hud = new Hud(dependencies.uiRoot, dependencies.bindings);
     this.heightBar = new HeightBar(dependencies.uiRoot);
+    this.hud.setVisible(false);
+    this.heightBar.setVisible(false);
     const menuActions: PauseActions = {
       resume: () => this.resume(),
       exit: () => dependencies.onExit(),
@@ -148,9 +157,7 @@ export class Game {
         this.showMenu();
       },
     };
-    const controls = new ControlsPanel(dependencies.bindings, dependencies.input, () =>
-      this.hud.showKeys()
-    );
+    const controls = new ControlsPanel(dependencies.bindings, dependencies.input);
     this.menu = new PauseMenu(
       dependencies.uiRoot,
       menuActions,
@@ -170,6 +177,11 @@ export class Game {
     this.blurMenu();
     this.dependencies.input.clear();
     this.state = 'loading';
+    this.countdownRemaining = 0;
+    this.goRemaining = 0;
+    this.timerCenterRemaining = 0;
+    this.hud.setVisible(false);
+    this.heightBar.setVisible(false);
     this.dependencies.loader.load(seed).then(
       (level) => {
         if (generation !== this.generation) return;
@@ -183,7 +195,7 @@ export class Game {
   }
 
   pause(): void {
-    if (this.state !== 'playing' && this.state !== 'waiting') return;
+    if (this.state !== 'playing' && this.state !== 'waiting' && this.state !== 'countdown') return;
     this.resumeState = this.state;
     this.state = 'paused';
     this.tracker.pause();
@@ -206,10 +218,12 @@ export class Game {
     if (input.takeAction('reset') && this.state === 'playing') this.resetLevel('Level reset');
     if (input.takeAction('loop')) this.toggleLoop();
     if (input.takeAction('ghost')) this.toggleGhost();
+    if (input.takeAction('zoomOut')) { this.camera.zoomOut(); this.hud.toast(`Zoom: ${this.camera.zoomLabel}`); }
+    if (input.takeAction('zoomIn')) { this.camera.zoomIn(); this.hud.toast(`Zoom: ${this.camera.zoomLabel}`); }
 
     // Mesh the next tower a piece at a time so the exit only has to swap it in.
     if (this.upcoming && !this.upcoming.view.ready) this.upcoming.view.buildStep();
-    if (this.state === 'waiting' && this.upcoming && !this.stream) this.advance();
+    if (this.state === 'waiting' && this.upcoming?.view.ready && !this.stream) this.advance();
 
     if(this.stream && (this.state==='playing'||this.state==='waiting')){
       this.stream.update(this.endlessPeak);
@@ -217,9 +231,29 @@ export class Game {
     }
 
     const startedAt = performance.now();
-    if (this.state === 'playing') this.simulate(Math.min(elapsed, MAX_FRAME_SECONDS));
+    let justStarted = false;
+    if (this.state === 'countdown') {
+      this.countdownRemaining = Math.max(0, this.countdownRemaining - Math.max(0, Math.min(elapsed, MAX_FRAME_SECONDS)));
+      if (this.countdownRemaining < 1e-6) this.countdownRemaining = 0;
+      if (this.countdownRemaining === 0) {
+        this.state = 'playing';
+        this.goRemaining = .7;
+        this.timerCenterRemaining = 1.1;
+        this.accumulator = 0;
+        input.clear();
+        this.tracker.start();
+        justStarted = true;
+      }
+    }
+    if (this.state === 'playing' && !justStarted) {
+      this.goRemaining = Math.max(0, this.goRemaining - Math.max(0, elapsed));
+      this.timerCenterRemaining = Math.max(0, this.timerCenterRemaining - Math.max(0, elapsed));
+      this.simulate(Math.min(elapsed, MAX_FRAME_SECONDS));
+    }
     this.simulationMs = performance.now() - startedAt;
-    this.draw(camera, elapsed);
+    this.hud.setVisible(this.ready);
+    this.heightBar.setVisible(this.ready);
+    if (this.ready) this.draw(camera, elapsed);
   }
 
   /** Level sizes and preparation timings for the performance panel. */
@@ -273,11 +307,9 @@ export class Game {
       this.accumulator -= TICK_SECONDS;
       if(this.stream?.mustWait(this.altitude)){this.state='waiting';this.accumulator=0;break;}
       const tickInput = input.takeTick();
-      if (
-        !this.tracker.started &&
-        (tickInput.move !== 0 || tickInput.climb !== 0 || tickInput.jumpPressed)
-      ) {
-        this.tracker.start();
+      if (tickInput.move !== 0 || tickInput.climb !== 0 || tickInput.jumpPressed) {
+        if (!this.tracker.started) this.tracker.start();
+        this.heightAttemptStarted=true;
       }
       const { session } = this.active;
       this.previous = { x: session.player.x, y: session.player.y };
@@ -289,7 +321,7 @@ export class Game {
       this.tracker.tick();
       if(this.stream){
         if(this.theme==='lava')this.lavaTicks+=1;
-        if(this.tracker.started){
+        if(this.heightAttemptStarted){
           this.endlessPeak=Math.max(this.endlessPeak,session.player.y);
           this.dependencies.storage.recordHeight(this.theme,this.endlessPeak,this.tracker.startSeed);
         }
@@ -315,6 +347,9 @@ export class Game {
 
   private handle(event: LevelEvent): void {
     switch (event.type) {
+      case 'crumble':
+        if (this.active) this.particles.crumble(event.cx, event.cy, this.active.level.stage.width);
+        break;
       case 'chest':
         this.hud.toast(
           event.loot === 'shield' ? 'Shield collected' : `${event.loot} boost collected`
@@ -378,7 +413,7 @@ export class Game {
     }
     if (this.dependencies.storage.autoAdvance) {
       this.hud.toast(summary);
-      if (this.upcoming) this.advance();
+      if (this.upcoming?.view.ready) this.advance();
       else this.state = 'waiting';
       return;
     }
@@ -389,10 +424,9 @@ export class Game {
 
   private advance(): void {
     const next = this.upcoming;
-    if (!next) return;
+    if (!next?.view.ready) return;
     const startedAt = performance.now();
     this.upcoming = null;
-    next.view.finish();
     this.tracker.beginNextLevel(next.level.seed);
     this.install(next);
     this.state = 'playing';
@@ -436,6 +470,7 @@ export class Game {
 
   private beginRun(level: Level): void {
     this.firstLevel = level;
+    this.heightAttemptStarted=false;
     this.tracker.startRun(level.seed);
     if(this.dependencies.mode==='endless'){
       this.disposeLevel();
@@ -456,7 +491,11 @@ export class Game {
       this.prepareNext();
     }
     this.dependencies.input.clear();
-    this.accumulator=0;this.state='playing';
+    this.accumulator=0;
+    this.countdownRemaining=3;
+    this.goRemaining=0;
+    this.timerCenterRemaining=0;
+    this.state='countdown';
   }
 
   private restartRun(): void {
@@ -608,7 +647,7 @@ export class Game {
       const x = this.previous.x + (player.x - this.previous.x) * blend;
       const y = this.previous.y + (player.y - this.previous.y) * blend;
 
-      if(!this.stream)view.sync((key) => session.world.isRemoved(key));
+      if(!this.stream)view.sync((key) => session.world.isRemoved(key),key=>session.world.crumbleProgress(key));
       this.playerView.update(
         {
           x,
@@ -658,6 +697,9 @@ export class Game {
           : this.state === 'waiting'
             ? 'Preparing the next section…'
             : '',
+      ...(this.countdownRemaining > 0 ? { countdown: String(Math.ceil(this.countdownRemaining)) } :
+        this.goRemaining > 0 ? { countdown: 'GO!' } : {}),
+      timerCentered: this.timerCenterRemaining > 0,
     });
   }
 

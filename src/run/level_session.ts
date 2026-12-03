@@ -25,6 +25,7 @@ export type LevelEvent =
   | { type: 'boost'; kind: BoostKind }
   | { type: 'boostRejected' }
   | { type: 'shieldBroken' }
+  | { type: 'crumble'; cx: number; cy: number }
   | { type: 'death' }
   | { type: 'complete' };
 
@@ -72,7 +73,7 @@ export class LevelSession {
       events.push(kind ? { type: 'boost', kind } : { type: 'boostRejected' });
     }
 
-    this.world.update(TICK_SECONDS);
+    for (const cell of this.world.update(TICK_SECONDS)) events.push({ type: 'crumble', ...cell });
     stepPlayer(this.player, input, this.world, this.boosts.modifiers());
     this.applyTriggers(events);
     return events;

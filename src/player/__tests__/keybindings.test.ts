@@ -25,6 +25,7 @@ describe('key bindings', () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(bindings.label('left')).toBe('A/←');
     expect(bindings.short('sprint')).toBe('Shift');
+    expect(bindings.keysFor('slide')).toEqual(['KeyC','AltLeft']);
   });
 
   it('lets actions share a key but holds it once per action', () => {
@@ -67,6 +68,7 @@ describe('key bindings', () => {
     expect(bindings.keysFor('up')).toEqual(['KeyW', 'ArrowUp']);
     expect(bindings.keysFor('down')).toEqual(['KeyS', 'ArrowDown']);
     expect(bindings.keysFor('left')).toEqual(['KeyJ']);
+    expect(bindings.keysFor('slide')).toEqual(['KeyC','AltLeft']);
   });
 
   it('keeps working when the browser refuses storage', () => {

@@ -87,7 +87,7 @@ export class EndlessStream {
     const closest=Math.floor(y/this.height);
     for(const [index,section] of this.sections){
       const offset=index*this.height*section.level.stage.width;
-      section.view.sync(key=>this.world.isRemoved(key+offset));
+      section.view.sync(key=>this.world.isRemoved(key+offset),key=>this.world.crumbleProgress(key+offset));
       section.swings?.update(seconds);
       if(index!==closest)section.view.deactivateTorchLights();
     }

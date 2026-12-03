@@ -12,7 +12,8 @@ const toMilliseconds = (ticks: number): number => Math.round(ticks * TICK_SECOND
 /**
  * Timing and seed history of a run. Time counts simulation steps, so it stops
  * whenever the game does. After every spawn (a new run, a reset or the next level)
- * both clocks wait for `start`, called on the player's first movement.
+ * both clocks wait for `start`: GO for a new run, or the first movement after a
+ * level reset or transition.
  */
 export class RunTracker {
   startSeed = 0;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pixelTile } from '../lighting/pixel_materials';
 import { JumpPadEffect } from '../lighting/effects';
+import { PortalEffect } from '../lighting/portal';
 import { TorchAssets, TorchField } from '../lighting/torch_lights';
 import { loadLadderGeometries, createLadderBuilder } from '../meshing/ladder';
 import { Layer, type BlockGrid, type CustomBlockBuilder } from '../meshing/layer';
@@ -43,9 +44,7 @@ export interface LevelAssets {
   pad: { geometry: THREE.BufferGeometry; material: THREE.Material };
   padEffect: JumpPadEffect;
   torchAssets:TorchAssets;
-  portalGeometry: THREE.BufferGeometry;
-  startMaterial: THREE.Material;
-  exitMaterial: THREE.Material;
+  portalEffect: PortalEffect;
   dispose(): void;
 }
 
@@ -86,9 +85,7 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
   };
   const padEffect=new JumpPadEffect();
   const torchAssets=new TorchAssets();
-  const portalGeometry = new THREE.TorusGeometry(0.75 * BLOCK_SIZE, 0.14 * BLOCK_SIZE, 12, 32);
-  const startMaterial = glow(0x4f6bff);
-  const exitMaterial = glow(0x21f3ff);
+  const portalEffect = new PortalEffect();
 
   return {
     builders,
@@ -98,11 +95,9 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
     pad,
     padEffect,
     torchAssets,
-    portalGeometry,
-    startMaterial,
-    exitMaterial,
+    portalEffect,
     dispose() {
-      padEffect.dispose();torchAssets.dispose();
+      padEffect.dispose();torchAssets.dispose();portalEffect.dispose();
       for (const resource of [
         metal, boost, crumbling,
         crumbleMaterial,
@@ -110,9 +105,6 @@ export async function loadLevelAssets(blockMaterial: THREE.Material): Promise<Le
         chest.material,
         pad.geometry,
         pad.material,
-        portalGeometry,
-        startMaterial,
-        exitMaterial,
       ]) {
         resource.dispose();
       }
@@ -131,12 +123,11 @@ export function materialSamples(assets: LevelAssets): THREE.Group {
     assets.crumbleMaterial,
     assets.chest.material,
     assets.pad.material,
-    assets.startMaterial,
-    assets.exitMaterial,
   ]) {
     group.add(new THREE.Mesh(assets.chest.geometry, material));
   }
   group.add(assets.padEffect.create());
+  group.add(assets.portalEffect.create('start'),assets.portalEffect.create('exit'));
   return group;
 }
 
@@ -167,6 +158,7 @@ export class LevelView {
   private readonly layers: Layer[] = [];
   private readonly torches=new TorchField(this.group);
   private readonly removable = new Map<number, THREE.Object3D>();
+  private readonly crumbles = new Map<number, { mesh: THREE.Object3D; origin: THREE.Vector3; angle: number }>();
   private readonly steps: (() => void)[] = [];
   private nextStep = 0;
   private buildMs = 0;
@@ -238,8 +230,17 @@ export class LevelView {
   }
 
   /** Hides the blocks that are currently used up. */
-  sync(isRemoved: (key: number) => boolean): void {
+  sync(isRemoved: (key: number) => boolean, crumbleProgress?: (key: number) => number | null): void {
     for (const [key, object] of this.removable) object.visible = !isRemoved(key);
+    for (const [key, { mesh, origin, angle }] of this.crumbles) {
+      mesh.position.copy(origin);
+      const progress = crumbleProgress?.(key);
+      if (progress === null || progress === undefined || !mesh.visible) continue;
+      const shake = Math.sin(progress * Math.PI * 18) * BLOCK_SIZE * .018 * (.5 + progress * .5);
+      mesh.position.x -= Math.sin(angle) * shake;
+      mesh.position.z += Math.cos(angle) * shake;
+      mesh.position.y += Math.sin(progress * Math.PI * 24) * BLOCK_SIZE * .008;
+    }
   }
 
   updateTorchLights(camera:THREE.Vector3,elapsed:number):void{this.torches.update(camera,elapsed);}
@@ -252,6 +253,7 @@ export class LevelView {
     this.group.removeFromParent();
     this.group.clear();
     this.removable.clear();
+    this.crumbles.clear();
   }
 
   private addLayer(
@@ -290,7 +292,9 @@ export class LevelView {
           const single = grid.map((cells, cy) =>
             cells.map((_, cx) => (cx === x && cy === y ? type : BlockType.AIR))
           );
-          this.removable.set(key, this.addLayer(single, x, 1, assets.crumbleMaterial).mesh);
+          const mesh = this.addLayer(single, x, 1, assets.crumbleMaterial).mesh;
+          this.removable.set(key, mesh);
+          this.crumbles.set(key, { mesh, origin: mesh.position.clone(), angle: (x + .5) / columns * Math.PI * 2 });
         } else if (type === BlockType.CHEST) {
           const mesh = new THREE.Mesh(assets.chest.geometry, assets.chest.material);
           place(mesh, x, y + 0.28);
@@ -299,9 +303,7 @@ export class LevelView {
           place(new THREE.Mesh(assets.pad.geometry, assets.pad.material), x, y + 0.125);
           place(assets.padEffect.create(),x,y);
         } else if (type === BlockType.PORTAL_START || type === BlockType.PORTAL_EXIT) {
-          const material =
-            type === BlockType.PORTAL_EXIT ? assets.exitMaterial : assets.startMaterial;
-          place(new THREE.Mesh(assets.portalGeometry, material), x, y + 0.9);
+          place(assets.portalEffect.create(type === BlockType.PORTAL_EXIT ? 'exit' : 'start'), x, y + 1.1);
         }
       });
     });

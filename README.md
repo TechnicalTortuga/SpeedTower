@@ -27,6 +27,24 @@ npm run dev
 
 The dev server uses `http://127.0.0.1:5173`. `npm run check` checks TypeScript; `npm run build` produces `dist/`; `npm run preview` serves the build locally. Vitest and Playwright are planned for feature tests and are not installed in this starter.
 
+### Standalone local launcher
+
+Run this in your own Terminal to build and play independently of Codex:
+
+```sh
+cd "/Users/aimac/Documents/ChatGPT/CG Class Project"
+python3 serve.py --open
+```
+
+The Python script builds the current source with npm, then serves only `dist/`
+at `http://127.0.0.1:8000/`. Keep Terminal open; press Ctrl+C to stop.
+It binds to your machine only. Run the command again after source changes to
+rebuild, or use `python3 serve.py --no-build --open` to reuse an existing build
+without Node/npm. Use `--port 8001` if port 8000 is busy. Saved scores and settings
+are browser-local and separate for each port.
+
+For automatic updates while editing source, use `npm run dev` in Terminal instead.
+
 ## Planning package
 
 - [Preproduction package and reading guide](docs/preproduction/README.md)

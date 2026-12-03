@@ -3,7 +3,8 @@ import { parseSeed, randomSeed } from '../run/seeds';
 import type { GameAudio } from '../run/audio';
 import type { RunStorage } from '../run/storage';
 import { button, create } from './dom';
-import { formatTime } from './hud';
+import { formatEventMessage, formatTime } from './hud';
+import { formatHeight } from './format_height';
 
 export class AppMenu {
   private readonly root: HTMLElement;
@@ -56,24 +57,29 @@ export class AppMenu {
   }
   private play():void{
     const panel=this.panel('play','PLAY','',()=>this.home());
-    this.action(panel,'Seeded towers',()=>this.seeds(),'Reach the summit.');
-    this.action(panel,'Endless ascent',()=>this.endless(),'Climb continuously and beat your height record.');
+    this.action(panel,'Finite Towers',()=>this.seeds());
+    this.action(panel,'Endless Climb',()=>this.endless());
     this.action(panel,'Back',()=>this.home()).classList.add('app-back');
   }
   private endless():void{
-    const panel=this.panel('endless','ENDLESS ASCENT','Choose an environment',()=>this.play());
+    const panel=this.panel('endless','ENDLESS CLIMB','Choose an environment',()=>this.play());
     for(const entry of ENDLESS_THEMES){
       const best=this.storage?.bestHeight(entry.theme)??0;
       const b=this.action(panel,entry.name,()=>this.start({mode:'endless',theme:entry.theme,seed:randomSeed()}),
-        entry.description+'  /  Best: '+best);
+        entry.description+'  /  Best:\u00a0'+formatHeight(best));
       if(entry.theme==='synthwave')b.classList.add('app-synthwave');
       if(entry.theme==='lava')b.classList.add('app-lava');
     }
     this.action(panel,'Back',()=>this.play()).classList.add('app-back');
   }
   endlessResults(result:EndlessResult):void{
-    const panel=this.panel('endless-results',result.newBest?'NEW HEIGHT RECORD':'RUN ENDED',
-      result.reason+'  /  Height '+result.height+'  /  Best '+result.best,()=>this.endless());
+    const panel=this.panel('endless-results',result.newBest?'NEW HEIGHT RECORD':'RUN ENDED','',()=>this.endless());
+    create(panel,'p',formatEventMessage(result.reason)).className='app-result-cause';
+    const scores=create(panel,'dl');scores.className='app-result-scores';
+    for(const [label,value] of [['Height',result.height],['Best',result.best]] as const){
+      const score=create(scores,'div');
+      create(score,'dt',label);create(score,'dd',formatHeight(value));
+    }
     this.action(panel,'Retry seed',()=>this.start({mode:'endless',theme:result.theme,seed:result.seed}));
     this.action(panel,'New tower',()=>this.start({mode:'endless',theme:result.theme,seed:randomSeed()}));
     this.action(panel,'Select environment',()=>this.endless());
@@ -121,7 +127,9 @@ export class AppMenu {
     this.action(panel,'Back',()=>this.home()).classList.add('app-back');
   }
   results(spec:RunSpec,milliseconds:number,actualSeed:number):void{
-    const panel=this.panel('results','SUMMIT REACHED','Tower '+actualSeed+'  /  '+formatTime(milliseconds),()=>this.home());
+    const panel=this.panel('results','SUMMIT REACHED','',()=>this.home());
+    create(panel,'p','Tower Seed '+actualSeed).className='app-result-seed';
+    create(panel,'p',formatTime(milliseconds)).className='app-result-time';
     this.action(panel,'Retry tower',()=>this.start({...spec,seed:actualSeed}));
     this.action(panel,'Select tower',()=>this.seeds());
     this.action(panel,'Main menu',()=>this.home()).classList.add('app-back');

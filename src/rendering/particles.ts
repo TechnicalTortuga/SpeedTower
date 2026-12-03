@@ -87,6 +87,27 @@ export class MotionParticles{
       this.progress[i]=0;
     }
   }
+  /** A small, warm stone cloud at the exact collapsed cell, using the existing pool. */
+  crumble(cx: number, cy: number, columns: number): void {
+    const angle = (cx + .5) / columns * Math.PI * 2;
+    for (let n = 0; n < 22; n++) {
+      const i = this.cursor++ % PARTICLE_COUNT, particle = this.particles[i]!;
+      const side = (Math.random() - .5) * 2.6;
+      const outward = .15 + Math.random() * .5;
+      const origin = towerPosition(cx + Math.random(), cy + Math.random(), columns, .45 + Math.random() * .3);
+      particle.life = particle.duration = .45 + Math.random() * .3;
+      particle.velocity.set(
+        (-Math.sin(angle) * side + Math.cos(angle) * outward) * BLOCK_SIZE,
+        (.1 + Math.random() * .6) * BLOCK_SIZE,
+        (Math.cos(angle) * side + Math.sin(angle) * outward) * BLOCK_SIZE
+      );
+      this.positions.set(origin.toArray(), i * 3);
+      const shade = .75 + Math.random() * .25;
+      this.colors.set([.79 * shade, .54 * shade, .30 * shade], i * 3);
+      this.sizes[i] = BLOCK_SIZE * (.23 + Math.random() * .2);
+      this.progress[i] = 0;
+    }
+  }
   update(dt:number):void{
     dt=Math.min(.05,Math.max(0,dt));
     this.particles.forEach((p,i)=>{

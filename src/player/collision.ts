@@ -43,6 +43,12 @@ export class LevelWorld {
     return this.removed.has(key);
   }
 
+  /** Collapse progress for presentation; collision stays fixed until removal. */
+  crumbleProgress(key: number): number | null {
+    const remaining = this.crumbling.get(key);
+    return remaining === undefined ? null : 1 - remaining / CRUMBLE_SECONDS;
+  }
+
   remove(cx: number, cy: number): void {
     this.removed.add(this.key(cx, cy));
   }
@@ -54,15 +60,18 @@ export class LevelWorld {
     if (!this.crumbling.has(key)) this.crumbling.set(key, CRUMBLE_SECONDS);
   }
 
-  update(seconds: number): void {
+  update(seconds: number): Cell[] {
+    const collapsed: Cell[] = [];
     for (const [key, remaining] of this.crumbling) {
       if (remaining - seconds > EPSILON) {
         this.crumbling.set(key, remaining - seconds);
       } else {
         this.crumbling.delete(key);
         this.removed.add(key);
+        collapsed.push({ cx: key % this.stage.width, cy: Math.floor(key / this.stage.width) });
       }
     }
+    return collapsed;
   }
 
   /** Release transient cell state for evicted endless sections. */

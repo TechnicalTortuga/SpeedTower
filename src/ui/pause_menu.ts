@@ -4,6 +4,7 @@ import type { BestTimes, FastestTime } from '../run/storage';
 import type { ControlsPanel } from './controls_panel';
 import { button, create } from './dom';
 import { formatBest, formatTime } from './hud';
+import { formatHeight } from './format_height';
 
 export interface PauseActions {
   resume(): void;
@@ -55,6 +56,8 @@ const guideSections = (key: (action: Action) => string): readonly GuideSection[]
         `Left: ${key('left')}. Right: ${key('right')}. Your latest press wins, so you can turn before letting go of the other key.`,
       ],
       ['Sprint', `Hold ${key('sprint')} to go about a third faster.`],
+      ['Slide', `While moving on the ground, tap ${key('slide')}. The slide carries you forward briefly even after releasing movement. Jump to cancel it.`],
+      ['Zoom', `${key('zoomOut')} zooms out and ${key('zoomIn')} zooms in through three player-centered views.`],
       [
         'Jump',
         `Hold ${key('jump')} to go high (about 3.5 blocks), or tap it for a small hop.`,
@@ -118,7 +121,7 @@ const guideSections = (key: (action: Action) => string): readonly GuideSection[]
     tips: [
       [
         'The clock',
-        'It waits until you move. This applies at the start, after a reset and on every new level.',
+        'A new run counts down 3, 2, 1, GO! The clock starts on GO. After resetting a level or entering the next tower, its clock waits for your first movement.',
       ],
       [
         'Level and run time',
@@ -186,7 +189,7 @@ export class PauseMenu {
     panel.setAttribute('aria-label', 'Pause menu');
     create(panel, 'h2', 'Paused');
     create(panel, 'p', model.message).className = 'pause-message';
-    if(model.endless)create(panel,'p',`Highest: ${model.heightScore??0}  |  Top score: ${model.topScore??0}`);
+    if(model.endless)create(panel,'p',`Highest: ${formatHeight(model.heightScore??0)}  |  Best: ${formatHeight(model.topScore??0)}`);
 
     const main = create(panel, 'div');
     main.className = 'pause-buttons';

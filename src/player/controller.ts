@@ -23,6 +23,7 @@ export interface MoveInput {
   /** Releasing jump while rising shortens the jump. */
   jumpHeld: boolean;
   sprint: boolean;
+  slidePressed?: boolean;
 }
 
 export interface MoveModifiers {
@@ -50,6 +51,8 @@ export interface PlayerState {
   /** Rendering flags only; neither changes the collision shape. */
   wallSliding: boolean;
   slidePose: boolean;
+  slideRemaining: number;
+  slideVelocity: number;
   coyoteTime: number;
   wallTime: number;
   jumpBuffer: number;
@@ -84,6 +87,8 @@ export function createPlayer(x: number, y: number): PlayerState {
     wallSide: 0,
     wallSliding: false,
     slidePose: false,
+    slideRemaining: 0,
+    slideVelocity: 0,
     coyoteTime: 0,
     wallTime: 0,
     jumpBuffer: 0,
@@ -110,6 +115,7 @@ export function launch(player: PlayerState, speed: number): void {
   player.jumping = false;
   player.diveLocked = true;
   player.wallSliding=false;player.slidePose=false;
+  player.slideRemaining=0;player.slideVelocity=0;
 }
 
 function approach(value: number, target: number, step: number): number {
@@ -194,6 +200,7 @@ function tryJump(player: PlayerState, input: MoveInput, modifiers: MoveModifiers
   player.coyoteTime = 0;
   player.grounded = false;
   player.climbing = false;
+  player.slideRemaining = 0;
 }
 
 function moveSideways(player: PlayerState, world: LevelWorld, seconds: number): void {
@@ -209,6 +216,8 @@ function moveSideways(player: PlayerState, world: LevelWorld, seconds: number): 
   if (result.blocked) {
     player.vx = 0;
     player.hops = 0;
+    player.slideRemaining = 0;
+    player.slideVelocity = 0;
   }
 }
 
@@ -280,6 +289,8 @@ export function stepPlayer(
   modifiers: MoveModifiers = BASE_MODIFIERS
 ): void {
   const seconds = tuning.TICK_SECONDS;
+  player.slideRemaining = Math.max(0, player.slideRemaining - seconds);
+  if (!player.grounded || player.climbing || input.climb > 0) player.slideRemaining = 0;
   player.jumpBuffer = input.jumpPressed
     ? tuning.JUMP_BUFFER_SECONDS
     : Math.max(0, player.jumpBuffer - seconds);
@@ -309,7 +320,18 @@ export function stepPlayer(
     );
     const speed =
       tuning.RUN_SPEED * multiplier * (1 + player.hops * tuning.HOP_SPEED_BONUS);
-    player.vx = input.move * Math.min(speed, tuning.MAX_RUN_SPEED);
+    if (input.slidePressed && player.slideRemaining === 0 && player.grounded && !player.climbing &&
+        !input.jumpPressed && (input.move !== 0 || Math.abs(player.vx) > .2)) {
+      const direction = input.move || Math.sign(player.vx);
+      player.slideVelocity = direction * Math.min(tuning.MAX_RUN_SPEED,
+        Math.max(Math.abs(player.vx), speed * tuning.SLIDE_SPEED_MULTIPLIER));
+      player.slideRemaining = tuning.SLIDE_SECONDS;
+      player.hops = 0;
+    }
+    if (player.slideRemaining > 0) {
+      player.vx = player.slideVelocity * (.35 + .65 * player.slideRemaining / tuning.SLIDE_SECONDS);
+      player.facing = Math.sign(player.slideVelocity) as -1 | 1;
+    } else player.vx = input.move * Math.min(speed, tuning.MAX_RUN_SPEED);
   }
 
   tryJump(player, input, modifiers);
@@ -343,7 +365,8 @@ export function stepPlayer(
     moveFalling(player, world, seconds, sliding, input.climb < 0);
     player.wallSliding=sliding&&!player.grounded&&player.vy<0;
   }
-  player.slidePose=player.grounded&&!player.climbing&&input.climb<0&&Math.abs(player.vx)>.2;
+  if (!player.grounded || player.climbing) player.slideRemaining = 0;
+  player.slidePose=player.grounded&&player.slideRemaining>0&&Math.abs(player.vx)>.2;
   if (player.vy <= 0) player.jumping = false;
   player.groundTime = player.grounded && wasGrounded ? player.groundTime + seconds : 0;
 

@@ -68,6 +68,7 @@ export class KeyboardInput {
       // A tap shorter than one step still counts as held for the step that jumps.
       jumpHeld: jumpPressed || this.isHeld('jump'),
       sprint: this.isHeld('sprint'),
+      slidePressed: this.takeAction('slide'),
       useFirstSlot: this.takeAction('boost1'),
       useSecondSlot: this.takeAction('boost2'),
     };
@@ -98,7 +99,10 @@ export class KeyboardInput {
     /** An intercepted key still held; its release must not click a focused button. */
     let intercepted: string | null = null;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.ctrlKey || event.metaKey) return;
+      // A bound Alt/Option key can slide and accompany movement; unrelated Alt shortcuts stay with the browser.
+      if (event.altKey && event.code !== 'AltLeft' && event.code !== 'AltRight' &&
+          !this.held.has('AltLeft') && !this.held.has('AltRight')) return;
       if (this.interceptor) {
         const taken = !event.repeat && this.interceptor(event.code);
         if (taken) intercepted = event.code;

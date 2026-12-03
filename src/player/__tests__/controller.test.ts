@@ -63,6 +63,48 @@ function apex(player: PlayerState, level: LevelWorld, heldTicks = 120): number {
   return highest;
 }
 
+describe('ground slides', () => {
+  it('coasts for a short time after releasing movement, then stops', () => {
+    const player=createPlayer(2.5,1),level=world();
+    run(player,level,5,{move:1});
+    stepPlayer(player,{...IDLE,slidePressed:true},level);
+    const start=player.x;
+    run(player,level,12);
+    expect(player.x).toBeGreaterThan(start+.5);
+    expect(player.vx).toBeGreaterThan(0);
+    expect(player.slidePose).toBe(true);
+    run(player,level,60);
+    expect(player.slidePose).toBe(false);
+    expect(player.vx).toBe(0);
+  });
+  it('commits to the initial direction but allows a jump to end the slide', () => {
+    const player=createPlayer(2.5,1),level=world();
+    stepPlayer(player,{...IDLE,move:1,slidePressed:true},level);
+    run(player,level,10,{move:-1});
+    expect(player.vx).toBeGreaterThan(0);
+    expect(player.facing).toBe(1);
+    stepPlayer(player,{...IDLE,jumpPressed:true,jumpHeld:true},level);
+    expect(player.vy).toBeGreaterThan(0);
+    expect(player.slideRemaining).toBe(0);
+    expect(player.slidePose).toBe(false);
+  });
+  it('stops safely against walls and cannot begin while stationary or airborne', () => {
+    const level=world(column(6,1,4));
+    const player=createPlayer(5.2,1);
+    stepPlayer(player,{...IDLE,move:1,slidePressed:true},level);
+    run(player,level,20);
+    expect(player.x).toBeLessThanOrEqual(5.65);
+    expect(player.slideRemaining).toBe(0);
+    expect(player.vx).toBe(0);
+    const idle=createPlayer(2.5,1);
+    stepPlayer(idle,{...IDLE,slidePressed:true},level);
+    expect(idle.slideRemaining).toBe(0);
+    idle.grounded=false;idle.y=5;
+    stepPlayer(idle,{...IDLE,move:1,slidePressed:true},level);
+    expect(idle.slideRemaining).toBe(0);
+  });
+});
+
 describe('running and jumping', () => {
   it('stands on the floor and runs at eight blocks per second', () => {
     const player = createPlayer(2.5, 1);
@@ -543,6 +585,16 @@ describe('keyboard input', () => {
       expect(input.takeTick().sprint).toBe(true);
       input.release(key);
       expect(input.takeTick().sprint).toBe(false);
+    }
+  });
+  it('starts a slide once per C or Alt/Option press', () => {
+    for(const key of ['KeyC','AltLeft']){
+      const input=new KeyboardInput();
+      input.press(key);
+      expect(input.takeTick().slidePressed).toBe(true);
+      expect(input.takeTick().slidePressed).toBe(false);
+      input.release(key);input.press(key);
+      expect(input.takeTick().slidePressed).toBe(true);
     }
   });
 

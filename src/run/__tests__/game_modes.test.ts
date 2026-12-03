@@ -14,14 +14,16 @@ import { nextSeed } from '../seeds';
 import type { LevelSession } from '../level_session';
 import type { EndlessTheme, RunMode } from '../modes';
 
+const hud = vi.hoisted(() => ({ update: vi.fn(), setVisible: vi.fn() }));
+
 // No DOM/WebGL is needed to exercise the real Game, LevelSession, tracker,
 // ghost recorder and controller; presentation adapters alone are stubbed.
 vi.mock('../../ui/hud', () => ({
-  Hud: class { showKeys() {} update() {} toast() {} dispose() {} },
+  Hud: class { update(model: unknown) { hud.update(model); } setVisible(visible: boolean) { hud.setVisible(visible); } toast() {} dispose() {} },
   formatTime: (ms:number) => String(ms), formatDelta: (ms:number) => String(ms)
 }));
 vi.mock('../../ui/height_bar', () => ({
-  HeightBar: class { update() {} updateEndless() {} dispose() {} }, climbProgress: () => 0
+  HeightBar: class { update() {} updateEndless() {} setVisible() {} dispose() {} }, climbProgress: () => 0
 }));
 vi.mock('../../ui/pause_menu', () => ({
   PauseMenu: class { hide() {} show() {} back() {return false;} dispose() {} }
@@ -44,7 +46,7 @@ function makeStage(): VoxelStage {
   return stage;
 }
 const flush = async () => { await Promise.resolve(); await Promise.resolve(); };
-async function launch(mode:RunMode, best?: number, hazard = false, theme:EndlessTheme='classic', autoAdvance = false) {
+async function launch(mode:RunMode, best?: number, hazard = false, theme:EndlessTheme='classic', autoAdvance = false, finishCountdown = true) {
   const input = new KeyboardInput(new KeyBindings());
   const complete = vi.fn(), exit = vi.fn(), endlessComplete=vi.fn();
   const load = vi.fn(async (seed:number) => {
@@ -66,6 +68,7 @@ async function launch(mode:RunMode, best?: number, hazard = false, theme:Endless
   const camera = new THREE.PerspectiveCamera();
   let time = 0;
   game.frame(time,camera);
+  if (finishCountdown) for (let i=0;i<30;i++) { time+=.1; game.frame(time,camera); await flush(); }
   const walk = async (frames:number) => {
     input.press('KeyA');
     for(let i=0;i<frames;i++) { time+=.1; game.frame(time,camera); await flush(); }
@@ -75,10 +78,74 @@ async function launch(mode:RunMode, best?: number, hazard = false, theme:Endless
   };
   return {game,input,complete,load,walk,fanfare,step,storage,endlessComplete};
 }
-beforeEach(() => { vi.stubGlobal('document',{activeElement:null}); vi.stubGlobal('HTMLElement',class {}); });
+beforeEach(() => { hud.update.mockClear(); hud.setVisible.mockClear(); vi.stubGlobal('document',{activeElement:null}); vi.stubGlobal('HTMLElement',class {}); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('app-to-run integration',()=>{
+  it('freezes movement, clocks and lava through 3–2–1 and starts them on GO',async()=>{
+    const {game,input,step}=await launch('endless',undefined,false,'lava',false,false);
+    const height=game.altitude, lava=game.lavaLevel;
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'3'});
+    input.press('KeyW');
+    await step(10);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'2'});
+    await step(10);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'1'});
+    expect(game.runSeconds).toBe(0);
+    expect(game.altitude).toBe(height);
+    expect(game.lavaLevel).toBe(lava);
+    await step(10);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'GO!'});
+    expect(game.runSeconds).toBe(0);
+    await step(1);
+    expect(game.runSeconds).toBeGreaterThan(0);
+    expect(game.lavaLevel).toBeGreaterThan(lava);
+    expect(game.altitude).toBe(height);
+    game.dispose();
+  });
+  it('holds the countdown while paused and resumes it without starting the clock',async()=>{
+    const {game,input,step}=await launch('finite',undefined,false,'classic',false,false);
+    await step(10);
+    game.pause();
+    await step(30);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'2'});
+    expect(game.runSeconds).toBe(0);
+    input.press('Escape');input.release('Escape');
+    await step(20);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'GO!'});
+    game.dispose();
+  });
+  it('holds only the timer in the center beyond GO, then reveals the corner details',async()=>{
+    const {game,step}=await launch('finite',undefined,false,'classic',false,false);
+    await step(30);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'GO!',timerCentered:true});
+    await step(10);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({timerCentered:true});
+    expect(hud.update.mock.lastCall?.[0].countdown).toBeUndefined();
+    await step(10);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({timerCentered:false});
+    game.dispose();
+  });
+  it('keeps gameplay hidden until the requested level has loaded and been built',async()=>{
+    let resolve!: (level: { seed:number; stage:VoxelStage; generationMs:number }) => void;
+    const load=vi.fn(()=>new Promise<{ seed:number; stage:VoxelStage; generationMs:number }>(done=>{resolve=done;}));
+    const game=new Game({scene:new THREE.Scene(),assets:{} as LevelAssets,
+      loader:{load,dispose:vi.fn()} as unknown as LevelLoader,input:new KeyboardInput(new KeyBindings()),
+      bindings:new KeyBindings(),storage:new RunStorage(null),ghosts:new GhostStorage(null),uiRoot:{} as HTMLElement,
+      mode:'finite',audio:new GameAudio(null),onExit:vi.fn(),onComplete:vi.fn()});
+    game.startRun(13327);
+    game.frame(0,new THREE.PerspectiveCamera());
+    expect(game.loading).toBe(true);
+    expect(game.ready).toBe(false);
+    expect(hud.setVisible.mock.lastCall).toEqual([false]);
+    resolve({seed:13327,stage:makeStage(),generationMs:0});
+    await flush();
+    game.frame(.1,new THREE.PerspectiveCamera());
+    expect(game.ready).toBe(true);
+    expect(game.loading).toBe(false);
+    expect(hud.update.mock.lastCall?.[0]).toMatchObject({countdown:'3',seed:13327});
+    game.dispose();
+  });
   it('resets, completes a finite seed once, and does not request another stage',async()=>{
     const {game,input,complete,load,walk,fanfare}=await launch('finite');
     await walk(2);
@@ -94,7 +161,7 @@ describe('app-to-run integration',()=>{
     const {game,complete,load,walk}=await launch('finite',undefined,false,'classic',true);
     await walk(2);
     expect(load.mock.calls[1]![0]).toBe(nextSeed(13327));
-    await walk(30);
+    for(let i=0;i<30&&game.seed===13327;i++)await walk(1);
     expect(complete).not.toHaveBeenCalled();
     expect(game.seed).toBe(nextSeed(13327));
     game.dispose();
@@ -104,6 +171,20 @@ describe('app-to-run integration',()=>{
     await walk(20);
     expect(load).toHaveBeenCalledTimes(1);
     expect(complete).toHaveBeenCalledTimes(1);
+    game.dispose();
+  });
+  it('waits at the exit until every background mesh step is ready',async()=>{
+    const {game,complete,walk,step}=await launch('finite',undefined,false,'classic',true);
+    const upcoming=(game as unknown as {upcoming:{view:{ready:boolean;finish():void}}}).upcoming;
+    upcoming.view.ready=false;
+    const finish=vi.spyOn(upcoming.view,'finish');
+    await walk(10);
+    expect(game.seed).toBe(13327);
+    expect(complete).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    upcoming.view.ready=true;
+    await step(1);
+    expect(game.seed).toBe(nextSeed(13327));
     game.dispose();
   });
   it('plays ordinary success when a seed record is not beaten',async()=>{
@@ -140,7 +221,7 @@ describe('app-to-run integration',()=>{
     const initial=game.lavaLevel;
     await step(10);
     expect(game.lavaLevel).toBeGreaterThan(initial+.5);
-    expect(game.runSeconds).toBe(0);
+    expect(game.runSeconds).toBeGreaterThan(0);
     await step(50);
     expect(endlessComplete).toHaveBeenCalledTimes(1);
     expect(endlessComplete.mock.calls[0]![0]).toMatchObject({reason:'Caught by lava',newBest:false});

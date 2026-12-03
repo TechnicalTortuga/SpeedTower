@@ -33,4 +33,18 @@ describe('pixel dust',()=>{
     expect(Array.from(progress.array).every(v=>v===1)).toBe(true);
     dust.dispose();expect(scene.getObjectByName('Pixel dust')).toBeUndefined();
   });
+  it('bursts at the collapsed block height and fades within the bounded pool',()=>{
+    const scene=new THREE.Scene(),dust=new MotionParticles(scene);
+    const points=scene.getObjectByName('Pixel dust') as THREE.Points;
+    dust.crumble(3,80,50);
+    const position=points.geometry.getAttribute('position');
+    const progress=points.geometry.getAttribute('aDustProgress');
+    const active=Array.from({length:PARTICLE_COUNT},(_,i)=>i).filter(i=>progress.getX(i)===0);
+    expect(active).toHaveLength(22);
+    for(const i of active)expect(position.getY(i)).toBeGreaterThanOrEqual(80*200);
+    for(let i=0;i<20;i++)dust.update(.05);
+    expect(Array.from(progress.array).every(value=>value===1)).toBe(true);
+    expect(position.count).toBe(PARTICLE_COUNT);
+    dust.dispose();
+  });
 });

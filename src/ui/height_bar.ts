@@ -1,4 +1,5 @@
 /** How far up the level the player and their ghost are, down the right edge. */
+import { formatHeight } from './format_height';
 
 /** Share of the climb from the start portal to the exit portal, from 0 to 1. */
 export function climbProgress(y: number, startY: number, exitY: number): number {
@@ -50,10 +51,12 @@ export class HeightBar {
     const scale=Math.max(72,height,best)+8;
     this.root.setAttribute('aria-label','Current height and top score');
     this.update(height/scale,best>0?best/scale:null);
-    this.label.textContent=String(Math.floor(height));
+    this.label.textContent=formatHeight(height);
   }
 
   dispose(): void {
     this.root.remove();
   }
+
+  setVisible(visible: boolean): void { this.root.hidden = !visible; }
 }

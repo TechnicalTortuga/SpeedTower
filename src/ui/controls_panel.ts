@@ -65,7 +65,7 @@ export class ControlsPanel {
   constructor(
     private readonly bindings: KeyBindings,
     private readonly input: { intercept(interceptor: KeyInterceptor | null): void },
-    private readonly onChange: () => void
+    private readonly onChange: () => void = () => {}
   ) {
     this.root.className = 'controls';
     this.root.setAttribute('role', 'dialog');
